@@ -109,7 +109,9 @@ bool dabHeld(inout vec3 at, inout vec3 t1, inout vec3 t2, inout vec3 was, inout 
 // that a steep wall has pulled apart are next to nothing along it, and the slope came out too great by as much, more with each frame, and with it every step of
 // the weights: speckle on the wall at a mask's soft edge.) A mask has 8 bits a point, so where it is soft it
 // mostly stands still from one pixel to the next and then jumps: there it takes neighbours 1, 2 and 4 pixels off, on each side until the weight has changed by 4 of
-// its steps, and not one farther. (A mask's edge seen at a slant is a few pixels wide: 4 pixels off is past it, and it came out too flat, a light streak.) What
+// its steps, and not one farther. (A mask's edge seen at a slant is a few pixels wide: 4 pixels off is past it, and it came out too flat, a light streak.) A
+// neighbour 2 or 4 pixels off that has jumped by more than 16 isn't taken: half as far off there were fewer than 4, so it lies beyond a hard edge, not on a
+// slope. (With it the pixels beside a mask that isn't blurred tilted as if the edge ran under them: a band in the wrong light, 4 pixels wide.) What
 // lies more than 45 degrees out of the surface is of another one, behind a fold or in front, as in keptAlong.
 vec3 leanAt(sampler2D places, ivec2 p, vec3 t1, vec3 t2) {
     if (!uWeights) return vec3(0.0);
@@ -126,6 +128,7 @@ vec3 leanAt(sampler2D places, ivec2 p, vec3 t1, vec3 t2) {
             float off = dot(to, up);
             if (q.w <= 0.0 || off * off > 0.5 * dot(to, to)) break;
             float a = dot(to, t1), b = dot(to, t2), dw = q.w - here.w;
+            if (far > 1 && abs(dw) * 255.0 > 16.0) break;
             aa += a * a;
             ab += a * b;
             bb += b * b;
