@@ -187,6 +187,8 @@ expect_value undo_steps == 0
 
 # And without such keys Ctrl still draws its box at once (Masking's rectangle).
 camera 0 0
+key f
+wait 1
 wait_idle 30
 view_drag 0.39 0.50 0.50 0.55 0.3
 expect_value stroke_draining == 1
