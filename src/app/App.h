@@ -860,6 +860,7 @@ private:
     std::vector<uint64_t> pictureWaiting_; // the strokes the renderer moves the mesh by until it has them
     bool pictureWaitingWhole_ = false;     // ... with every dab of theirs
     std::shared_ptr<PictureStroke> screenFirstTurned(); // the drawing of a turned view with the waiting strokes in it, to begin one on
+    int picturePressWaits_ = 0;              // presses that waited for strokes being laid, since the start
     const char* pictureWaitWhy_ = "";        // why screenFirstPressNow said no
     const char* pictureWaited_ = nullptr;    // the press on hold: why it waits, and since when (the log)
     Uint64 pictureWaitedFrom_ = 0;
@@ -898,7 +899,7 @@ private:
     bool screenFirstPressNow(float x, float y, Uint8 button);
     bool screenFirstNearOther(float x, float y);
     bool viewPress(float x, float y, Uint8 button); // a press that only moves the view: true when it did
-    bool cutPress(float x, float y, Uint8 button);  // ... that begins a Cut shape or places its next point: the same
+    bool cutPress(float x, float y, Uint8 button);  // ... that begins a Cut shape or places its next point, a hide or a mask box: the same
     void viewBegins();                              // ... and the drag it begins, whatever waits
     bool screenFirstRelease(bool mayWait = false);                // the pen lifts. False: there was no such stroke
     ScreenSculpt::Cast screenFirstCast(bool frontOnly = false) const;
@@ -1673,6 +1674,7 @@ private:
     bool ctrlAlone() const;           // the Ctrl key itself (Blender keys turn it into the invert), without Alt or Shift
     bool maskCtrlPress_ = false;      // ctrlAlone() at the press of a mask shape: Ctrl is often let go before the button
     void noteMaskCleared(bool wasMasked);
+    bool somethingMasked() const;
     bool blenderMaskMouseDown(float x, float y);
     void maskClickRelease(); // Ctrl+click on the model without dragging: blur the mask (Ctrl+Alt: sharpen)
     bool strokeMask_ = false; // the current stroke edits the mask
@@ -4965,6 +4967,8 @@ private:
         bool penEraser, inputPen, wintabPen;
         float tiltX, tiltY;
         PenPressureTracker pen;
+        int navHold;          // a Hold to orbit / pan / zoom key (navHoldMove_): up again by the replay, the drag was the view's all the same
+        bool space, altFirst; // Space, and Maya's Alt before Ctrl
         // The view and the brush it was drawn with. (Commands wait behind the press, drainQueue_; the wheel, the view, the sliders and a brush picked don't.)
         struct Drawn {
             Camera camera;
@@ -4984,6 +4988,9 @@ private:
     void applyDrawn(const HeldPointer::Drawn& d);
     std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
     std::vector<HeldPointer> heldPointer_;
+    void holdPress(HeldPointer down); // this press, and what the pointer does until its release, waits in drainQueue_
+    HeldPointer pressNow(float x, float y, Uint8 button);
+    std::optional<HeldPointer> boxPress_; // the press that began a hide or mask box ahead of the strokes (cutPress): let go without a drag it is a click, which asks the model and waits whole
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;
@@ -4995,6 +5002,7 @@ private:
     bool pictureLiftWaits_ = false; // the pen is up, dabs of its stroke on the picture are still to be placed: the stroke ends with the last
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
+    static constexpr const char* kOrInvert = "(or invert)"; // an argument of a hide box waiting in drainQueue_: one that holds nothing inverts the visibility (facegroupMouseUp)
     static constexpr const char* kHeldSave = "(save)"; // a Save (its path) waiting in drainQueue_: saveProjectTo runs it whole, after the strokes
     void replayHeldPointer();
     bool strokeDraining() const;

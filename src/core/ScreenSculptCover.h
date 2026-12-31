@@ -48,6 +48,9 @@ public:
     void layBegins() const;
     bool atLay(uint32_t point) const;
     std::vector<uint32_t> rest(const std::function<bool()>& stopped = {}) const; // (stopped: an empty list)
+    const Shells& shells() const { return *shells_; } // (fixed while a stroke waits: numbers of points, no places)
+    const ScreenSculpt::View& view() const { return v_; }
+    float lift() const { return lift_; }
     size_t freed() const { return counted(Freed); } // covered at the pixel, but not where they are, or under skin of their own: free
     const std::shared_ptr<const std::vector<float>>& depth() const { return depth_; }
     size_t found() const { return counted(Found); } // covered, of all asked so far

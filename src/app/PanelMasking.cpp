@@ -176,6 +176,8 @@ bool App::ctrlAlone() const {
     return ctrlDown(keys) && !(keys & (SDL_KMOD_ALT | SDL_KMOD_SHIFT));
 }
 
+bool App::somethingMasked() const { return anyMasked(doc_.mesh); }
+
 void App::noteMaskCleared(bool wasMasked) {
     if (wasMasked && !anyMasked(doc_.mesh)) status_ = "Mask cleared";
 }
@@ -224,7 +226,7 @@ void App::maskSelectMouseUp() {
         }
         return;
     }
-    const bool wasMasked = anyMasked(doc_.mesh);
+    const bool wasMasked = !strokesWaiting() && anyMasked(doc_.mesh); // (else runDrainQueue says it)
     Args args = maskShapeArgs(alt);
     if (blenderCtrl) args["clear_outside"] = true; // (also when it unmasks: a shape that covers nothing clears)
     runSelection("mask_rect", "mask_lasso", std::move(args));
