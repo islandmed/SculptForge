@@ -57,6 +57,7 @@ inline constexpr float kMinTouchTarget = 44.0f;
 inline constexpr float kTouchRowPitch = 48.0f; // a finger-sized menu row (Android's 48 dp), logical px: times the UI scale
 void SetTouchLayout(bool touch); // App sets it each frame: Android, iPad, or a UI test's touch_display
 bool TouchLayout();
+void SetPenInput(bool pen); // App sets it each frame: the last pointer event came from a pen (DragScrollPanels)
 // The X glyph of a dismiss control: on fingers at least 8 x the UI scale from the centre to an arm's end (24 px across at 150 %),
 // so it reads as a close button as well as taking a tap; `half` as given on a mouse layout (owner 12-07: "super tiny").
 float CloseGlyphHalf(float half, float uiScale);
@@ -317,6 +318,7 @@ bool TapClosedPopup();
 // tile or row under it neither presses nor fires; the bar a menu came from keeps its press (its names switch or close menus).
 void HoldClosingTap();
 float DragScrollY();
+float DragScrollX(); // that panel's sideways scroll after the last drag (the brush shelf)
 
 // Draws this frame's Ctrl-help box; call once, after every other window.
 void DrawHelp(App& app);

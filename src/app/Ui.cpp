@@ -721,6 +721,7 @@ bool GlyphButton(const char* id, const char* glyph, ImVec2 size) {
 
 namespace {
 bool g_touchLayout = false;
+bool g_penInput = false; // the pen is the pointer now (App sets it each frame): it has no wheel, so it drags shelves
 struct DismissLog {
     int frame = -1;
     int count = 0;
@@ -750,6 +751,7 @@ void fileDismiss(ImVec2 a, ImVec2 b) {
 } // namespace
 
 void SetTouchLayout(bool touch) { g_touchLayout = touch; }
+void SetPenInput(bool pen) { g_penInput = pen; }
 bool TouchLayout() { return g_touchLayout; }
 float TouchHit(float visual) { return g_touchLayout ? std::max(visual, kMinTouchTarget) : visual; }
 
@@ -1611,6 +1613,7 @@ ImGuiMouseButton g_dragScrollButton = ImGuiMouseButton_Left;
 bool g_dragScrollMoved = false;
 int g_dragScrolls = 0;
 float g_dragScrollY = 0.0f;
+float g_dragScrollX = 0.0f;
 int g_popupsLastFrame = 0;   // pop-ups open at the end of the last frame (TapClosedPopup)
 int g_popupClosedFrame = -9; // the frame that saw one fewer
 ImGuiID g_popupOpener = 0;     // the root window the bottom pop-up was opened from (end of the last frame)
@@ -1640,6 +1643,7 @@ void resetUiGlobals() {
     g_dragScrollMoved = false;
     g_dragScrolls = 0;
     g_dragScrollY = 0.0f;
+    g_dragScrollX = 0.0f;
     g_touchPress = 0;
     g_popupsLastFrame = 0;
     g_popupClosedFrame = -9;
@@ -1673,6 +1677,7 @@ void DragScrollPanels() {
             if (w->ScrollMax.x > 0.0f) ImGui::SetScrollX(w, std::clamp(w->Scroll.x - io.MouseDelta.x, 0.0f, w->ScrollMax.x));
             g_dragScrollMoved = true;
             g_dragScrollY = w->ScrollTarget.y < FLT_MAX ? w->ScrollTarget.y : w->Scroll.y;
+            g_dragScrollX = w->ScrollTarget.x < FLT_MAX ? w->ScrollTarget.x : w->Scroll.x;
         }
         return;
     }
@@ -1697,6 +1702,7 @@ void DragScrollPanels() {
                 g_dragScrollButton = ImGuiMouseButton_Left;
                 g_dragScrollMoved = true;
                 g_dragScrollY = w->ScrollTarget.y < FLT_MAX ? w->ScrollTarget.y : w->Scroll.y;
+                g_dragScrollX = w->ScrollTarget.x < FLT_MAX ? w->ScrollTarget.x : w->Scroll.x;
                 ImGui::SetActiveID(w->GetID("##dragscroll"), w);
             }
             return;
@@ -1708,14 +1714,17 @@ void DragScrollPanels() {
     for (const ImGuiMouseButton b : {ImGuiMouseButton_Left, ImGuiMouseButton_Middle}) {
         if (!ImGui::IsMouseClicked(b) || !g.HoveredWindow) continue;
         const bool onItem = b == ImGuiMouseButton_Left && (g.HoveredId != 0 || g.ActiveId != 0);
-        if (onItem && !g_touchLayout) continue;
+        const bool penShelf = g_penInput && !io.KeyAlt && !io.KeyCtrl && !io.KeyShift && !io.KeySuper;
+        if (onItem && !g_touchLayout && !penShelf) continue;
         if (b == ImGuiMouseButton_Middle && g.ActiveId != 0) continue;
         ImGuiWindow* w = g.HoveredWindow;
         while (w && !(w->ScrollMax.y > 0.0f || w->ScrollMax.x > 0.0f) && (w->Flags & ImGuiWindowFlags_ChildWindow)) w = w->ParentWindow;
         if (!w || !(w->ScrollMax.y > 0.0f || w->ScrollMax.x > 0.0f)) continue;
         if (w->ScrollbarY && io.MousePos.x >= w->InnerRect.Max.x) continue; // on its scroll bar: ImGui's own
-        if (onItem) { // touch: watched above until it moves (a scroll) or lifts (the item's tap); fixed panels and menus only
-            if ((w->RootWindow->Flags & (ImGuiWindowFlags_NoMove | ImGuiWindowFlags_Popup)) && !(g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID)) g_touchPress = w->ID;
+        if (onItem) { // touch, or the pen on a sideways shelf: watched above until it moves (a scroll) or lifts (the tap)
+            if ((g_touchLayout || w->ScrollMax.x > 0.0f) && (w->RootWindow->Flags & (ImGuiWindowFlags_NoMove | ImGuiWindowFlags_Popup)) &&
+                !(g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID))
+                g_touchPress = w->ID;
             continue;
         }
         // A left-drag on a floating window (or its title bar) moves the window, as ever: only the fixed panels
@@ -1766,6 +1775,7 @@ bool TapClosedPopup() {
            (g.OpenPopupStack.Size < g_popupsLastFrame || g.FrameCount - g_popupClosedFrame <= 2);
 }
 float DragScrollY() { return g_dragScrollY; }
+float DragScrollX() { return g_dragScrollX; }
 
 void DrawHelp(App& app) {
     const UiPrefs& prefs = app.uiPrefs();

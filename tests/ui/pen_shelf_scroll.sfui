@@ -1,0 +1,18 @@
+# The brush shelf with more tiles than fit (ui_scale 200): a pen drag that starts on a tile scrolls the shelf
+# sideways, as a finger does on touch -- the pen has no wheel and the tiles fill the shelf, so an empty-space
+# drag never starts there. A mouse drag on a tile still only works the tile (#100), never scrolls.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+ui_scale 200
+expect_value panel_drag_scrolls == 0
+
+# Mouse: drag a brush tile sideways, no scroll.
+drag_item "Clay" -300 0
+expect_value panel_drag_scrolls == 0
+
+# Pen: the same drag scrolls the shelf.
+pen_drag_item "Clay" -300 0 0.5 0.5
+expect_value panel_drag_scrolls == 1
+expect_value panel_drag_scroll_x > 50
+shot pen-shelf-scroll
+ui_scale 100
