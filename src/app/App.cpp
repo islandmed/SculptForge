@@ -1571,11 +1571,18 @@ int App::run() {
             }
         }
         // SF_BENCH_ONE_SIDE: 1, no mirror; 0, one, X (SF_SCREEN_FIRST=1 starts with none), and its stroke waits for the twins made at rest (45 s at most: on a
-        // busy machine their thread, below the others, took over 15): without them it isn't laid ahead.
+        // busy machine 15 were too few). Without them it isn't laid ahead, and the run would be of something else: it ends there, with that reason.
         static const char* const oneSide = std::getenv("SF_BENCH_ONE_SIDE");
         const bool noMirror = oneSide && *oneSide == '1', oneMirror = oneSide && *oneSide == '0';
         if (options_.measureStroke > 0.0f && !sm.started && oneMirror) symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false, symmetry_.x = true;
-        const bool twinsMade = !oneMirror || pictureTwins_ || t0 - started >= kMeasureSettle + 45.0;
+        const bool twinsMade = !oneMirror || pictureTwins_;
+        if (options_.measureStroke > 0.0f && !sm.started && !twinsMade && t0 - started >= kMeasureSettle + 45.0) {
+            const PictureTwinsAhead& a = pictureTwinsAhead_;
+            if (a.making.valid()) std::printf("Stroke: FAILED: not pressed, the mirrored points' list isn't there after 45 s (asked for %.1f s ago, its thread %s)\n", double(SDL_GetTicksNS() - a.askedAt) * 1e-9,
+                                              a.making.wait_for(std::chrono::seconds(0)) == std::future_status::ready ? "is through" : "still at it");
+            else std::printf("Stroke: FAILED: not pressed, the mirrored points' list isn't there after 45 s (never asked for: %zu points copied)\n", a.positions.size());
+            return 1;
+        }
         if (options_.measureStroke > 0.0f && !sm.started && t0 - started >= kMeasureSettle && t0 - sm.viewSince >= 1.0 &&
             twinsMade && !backgroundBusy()) {
             const CanvasRect c = canvasRect();
@@ -1586,7 +1593,6 @@ int App::run() {
                 return v && *v ? std::clamp(float(std::atof(v)), 0.01f, 0.45f) : 0.25f;
             }();
             sm.r = circle * std::min(c.w, c.h);
-            if (oneMirror && !pictureTwins_) SDL_Log("measured stroke: pressed without the mirrored points' list, 45 s were not enough for it");
             sm.started = true;
             sm.start = sm.lastFrame = sm.pressAt = seconds();
             strokeProbe_ = &sm.dabs;
