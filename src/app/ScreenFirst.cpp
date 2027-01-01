@@ -1818,9 +1818,11 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     // Strokes waiting: each keeps its picture, up to six values a pixel; no more than half a gigabyte of them.
     const size_t most = std::clamp<size_t>((size_t(512) << 20) / std::max<size_t>(before.pic.pixels() * 24, 1), 2, 12);
     const bool full = pictureStrokes_.size() + pictureOnMesh_.size() >= most;
+    const auto noPlace = [&] { return picturePlaces_ = most, waits("too many strokes wait"); };
     std::shared_ptr<PictureStroke> turned; // the view was turned: a stroke on the drawing of it, which has those strokes in it
     if (!stands) {
-        if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
+        if (full) return noPlace();
+        if (uiPrefs_.remeshAfterStroke) return waits("a remesh after each stroke");
         if (const char* why = setBrush()) return waits(why);
         if (!(turned = screenFirstTurned())) return false;
     }
@@ -1838,7 +1840,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         if (parts && screenFirstNearOther(x, y)) return waits("it may be on another Part");
         if (noStroke && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) return waits(noStroke);
         if (!turned && last.unseen((x - c.x) * scale, (c.h - (y - c.y)) * scale)) { // (a carved outline: the model or beside it? One whole frame says, as when the view was turned)
-            if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
+            if (full) return noPlace();
+            if (uiPrefs_.remeshAfterStroke) return waits("a remesh after each stroke");
             if (const char* why = setBrush()) return waits(why);
             if (pressMayAskFrame()) renderer_.dropPicture(), pictureFrame_ = PictureFrame::Asked, cancelCameraMove(), redrawIn(0.0);
             return waits("carved away there, what was behind it is not in the picture");
@@ -1858,7 +1861,8 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     if (noStroke) return waits(noStroke);
     if (parts) return waits("it may be on another Part");
     if (!turned) {
-        if (full || uiPrefs_.remeshAfterStroke) return waits(full ? "too many strokes wait" : "a remesh after each stroke");
+        if (full) return noPlace();
+        if (uiPrefs_.remeshAfterStroke) return waits("a remesh after each stroke");
         if (const char* why = setBrush()) return waits(why);
     }
     const ScreenSculpt::Dab press = screenFirstBrush(last, x, y);
@@ -1950,6 +1954,11 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
 
 // Before anything is laid or put on the mesh: the frame a held press asked for is drawn.
 void App::screenFirstHeld() {
+    // A press held only because as many strokes waited as may goes as soon as one has its place free, if nothing stands before it; what came after it keeps its order.
+    if (picturePlaces_ && !pictureStrokes_.empty() && pictureStrokes_.size() + pictureOnMesh_.size() < picturePlaces_ && !drainQueue_.empty() && drainQueue_.front().first == kHeldPress) {
+        picturePlaces_ = 0; // (a press that has to wait again says so anew)
+        return runDrainQueue();
+    }
     if (pictureFrame_ != PictureFrame::Drawn) return;
     pictureFrame_ = PictureFrame::No;
     if (!pictureStrokes_.empty() && drainQueue_.size() == 1 && drainQueue_.front().first == kHeldPress) runDrainQueue(); // (more than the press waits: in its order, then)
@@ -1965,7 +1974,7 @@ bool App::screenFirstPress(float x, float y, Uint8 button) {
     if (!replayingHeld_ && !holdingPointer_) pressAskedFrame_ = false;
     if (pictureLiftWaits_) return false; // (held with its movements until the stroke before has all its dabs: onMouseDown)
     if (pictureStrokes_.empty() && !pictureRest_) return false;
-    pictureWaitWhy_ = "?";
+    pictureWaitWhy_ = "?", picturePlaces_ = 0;
     const bool taken = screenFirstPressNow(x, y, button);
     if (!taken && !pictureStrokes_.empty()) {
         if (!pictureWaited_) pictureWaitedFrom_ = SDL_GetTicksNS();

@@ -879,6 +879,7 @@ private:
     std::shared_ptr<PictureStroke> screenFirstTurned(); // the drawing of a turned view with the waiting strokes in it, to begin one on
     int picturePressWaits_ = 0;              // presses that waited for strokes being laid, since the start
     const char* pictureWaitWhy_ = "";        // why screenFirstPressNow said no
+    size_t picturePlaces_ = 0;               // a held press waits only for this many strokes waiting to be one fewer (screenFirstHeld); 0: for something else
     const char* pictureWaited_ = nullptr;    // the press on hold: why it waits, and since when (the log)
     Uint64 pictureWaitedFrom_ = 0;
     bool replayingHeld_ = false; // replayHeldPointer: its presses came earlier

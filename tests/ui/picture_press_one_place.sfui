@@ -1,0 +1,125 @@
+# cold
+# A press held only because as many strokes wait as may (12) goes as soon as one of them has its place free, not when the last has landed; an undo pressed
+# after it keeps its place behind it. The strokes land where they did when each was waited for. (Each lay takes 2 s: SF_PICTURE_LAY_DELAY_MS.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+wait_idle 120
+interactive_strokes picture
+click "Standard##brush.standard"
+camera 0 0
+key f
+key x
+wait_value symmetry_x == 0 5
+wait 0.5
+wait_idle 60
+brush_size 20
+wait 0.3
+expect_value picture_strokes == 1
+snapshot
+
+# The strokes as they must be: each waited for.
+drag_frames 0.38 0.40 0.40 0.42 3 alone0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.44 0.40 0.46 0.42 3 alone1
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.50 0.40 0.52 0.42 3 alone2
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.56 0.40 0.58 0.42 3 alone3
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.38 0.48 0.40 0.50 3 alone4
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.44 0.48 0.46 0.50 3 alone5
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.50 0.48 0.52 0.50 3 alone6
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.56 0.48 0.58 0.50 3 alone7
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.38 0.56 0.40 0.58 3 alone8
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.44 0.56 0.46 0.58 3 alone9
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.50 0.56 0.52 0.58 3 alone10
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.56 0.56 0.58 0.58 3 alone11
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+drag_frames 0.50 0.64 0.52 0.66 3 alone12
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_idle 60
+expect_value undo_steps == 13
+remember moved ref_moved
+remember moved_max ref_max
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+key ctrl+z
+wait_value undo_steps == 0 60
+wait_idle 60
+expect_value moved == 0
+remember picture_press_waits none
+remember picture_strokes_laid before
+
+env SF_MOVE_LAY_MS held
+drag_frames 0.38 0.40 0.40 0.42 3 held0
+wait_value picture_strokes_waiting == 1 30
+drag_frames 0.44 0.40 0.46 0.42 3 held1
+wait_value picture_strokes_waiting == 2 30
+drag_frames 0.50 0.40 0.52 0.42 3 held2
+wait_value picture_strokes_waiting == 3 30
+drag_frames 0.56 0.40 0.58 0.42 3 held3
+wait_value picture_strokes_waiting == 4 30
+drag_frames 0.38 0.48 0.40 0.50 3 held4
+wait_value picture_strokes_waiting == 5 30
+drag_frames 0.44 0.48 0.46 0.50 3 held5
+wait_value picture_strokes_waiting == 6 30
+drag_frames 0.50 0.48 0.52 0.50 3 held6
+wait_value picture_strokes_waiting == 7 30
+drag_frames 0.56 0.48 0.58 0.50 3 held7
+wait_value picture_strokes_waiting == 8 30
+drag_frames 0.38 0.56 0.40 0.58 3 held8
+wait_value picture_strokes_waiting == 9 30
+drag_frames 0.44 0.56 0.46 0.58 3 held9
+wait_value picture_strokes_waiting == 10 30
+drag_frames 0.50 0.56 0.52 0.58 3 held10
+wait_value picture_strokes_waiting == 11 30
+drag_frames 0.56 0.56 0.58 0.58 3 held11
+wait_value picture_strokes_waiting == 12 30
+expect_value picture_press_waits == $none
+drag_frames 0.50 0.64 0.52 0.66 3 last
+key ctrl+z
+expect_value picture_press_waits > $none
+
+# One lands, 11 wait: the press goes, and they are 12 again, long before the rest have landed.
+env SF_MOVE_LAY_MS 0
+wait_value picture_strokes_waiting == 11 30
+wait_value picture_strokes_waiting == 12 1.5
+wait_value undo_steps == 12 90
+wait_value picture_strokes_waiting == 0 30
+wait_value stroke_draining == 0 60
+wait_idle 60
+key ctrl+y
+wait_value undo_steps == 13 30
+wait_idle 60
+expect_value moved == $ref_moved
+expect_value moved_max == $ref_max
