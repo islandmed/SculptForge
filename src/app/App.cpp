@@ -2888,6 +2888,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (!replayingHeld_) { // (a held press: from when it came. One that turned the view placed no dab)
         pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0;
         pressIntoLevels_ = pressAt_ && renderer_.levelsBeingMade();
+        if (pressAt_ && pictureLiftWaits_) testPictureDabHold_ = false; // (the press a UI test held that dab for is in)
     }
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
@@ -4172,14 +4173,14 @@ void App::drainStrokeDabs(double budgetSeconds) {
         const Camera now = camera_; // (the pen up: the dabs still waiting are on the view it was drawn on, whatever it has been turned to since)
         if (pictureLiftWaits_) camera_ = screenFirstCamera_;
         size_t folded = 0;
-        do
+        const bool hold = testPictureDabHold_ && budgetSeconds > 0.0; // (a UI test's: the last dab stays)
+        while (!dabQueue_.empty() && !(hold && dabQueue_.atLastDab()) && (!placed || budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs))
             dabAt(dabQueue_.popFolded(folded)), ++placed;
-        while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
         dabsRun_.fetch_add(folded, std::memory_order_relaxed); // (folded into the ones run: accounted for)
         camera_ = now;
         pictureDrainWorstDabs_ = std::max(pictureDrainWorstDabs_, placed);
         pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
-        notePressDab();
+        if (placed) notePressDab();
         if (pictureLiftWaits_ && dabQueue_.empty()) { // (the pen is up: that was its last dab)
             screenFirstRelease();
             if (!drainQueue_.empty()) pictureFrame_ = PictureFrame::Asked, redrawIn(0.0); // (a press held meanwhile: onto the picture once it is drawn)
