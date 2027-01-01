@@ -144,9 +144,16 @@ jobs:
 
         if [ "$RUNNER_OS" = Windows ]; then powershell -Command ''(Get-CimInstance Win32_Processor).Name''; else grep -m1 ''model name'' /proc/cpuinfo; fi; echo "cores ${NUMBER_OF_PROCESSORS:-$(nproc)}"
 
-        rc=0; for r in 1 2 3; do for c in quad_remesh_invariant_low_target_clean_shell_filled_head quad_remesh_invariant_low_target_clean_shell_head quad_remesh_invariant_low_target_clean_shell_sphere; do "$T" $c > o.txt 2>&1 || rc=1; echo "CASE round $r $(tr -d ''\r'' < o.txt | grep -E ''^\[ *(OK|FAIL) *\]'' | tr ''\n'' '' '')"; grep -E ''FAILED +'' o.txt || true; done; done; exit $rc
+        mkdir -p steps; rc=0; for r in 1 2 3; do for c in quad_remesh_invariant_low_target_clean_shell_filled_head quad_remesh_invariant_low_target_clean_shell_head quad_remesh_invariant_low_target_clean_shell_sphere; do SF_QREMESH_TIMING=1 "$T" $c > o.txt 2>&1 || rc=1; cp o.txt steps/r$r-$c.txt; echo "CASE round $r $(tr -d ''\r'' < o.txt | grep -E ''^\[ *(OK|FAIL) *\]'' | tr ''\n'' '' '')"; grep -E ''FAILED +'' o.txt || true; done; done; exit $rc
 
         '
+    - name: Step times
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: steps-${{ matrix.key }}-v0_16_26
+        path: steps
+        retention-days: 7
   copy13:
     name: ${{ matrix.name }}, copy13
     runs-on: ${{ matrix.os }}
@@ -287,6 +294,13 @@ jobs:
 
         if [ "$RUNNER_OS" = Windows ]; then powershell -Command ''(Get-CimInstance Win32_Processor).Name''; else grep -m1 ''model name'' /proc/cpuinfo; fi; echo "cores ${NUMBER_OF_PROCESSORS:-$(nproc)}"
 
-        rc=0; for r in 1 2 3; do for c in quad_remesh_invariant_low_target_clean_shell_filled_head quad_remesh_invariant_low_target_clean_shell_head quad_remesh_invariant_low_target_clean_shell_sphere; do "$T" $c > o.txt 2>&1 || rc=1; echo "CASE round $r $(tr -d ''\r'' < o.txt | grep -E ''^\[ *(OK|FAIL) *\]'' | tr ''\n'' '' '')"; grep -E ''FAILED +'' o.txt || true; done; done; exit $rc
+        mkdir -p steps; rc=0; for r in 1 2 3; do for c in quad_remesh_invariant_low_target_clean_shell_filled_head quad_remesh_invariant_low_target_clean_shell_head quad_remesh_invariant_low_target_clean_shell_sphere; do SF_QREMESH_TIMING=1 "$T" $c > o.txt 2>&1 || rc=1; cp o.txt steps/r$r-$c.txt; echo "CASE round $r $(tr -d ''\r'' < o.txt | grep -E ''^\[ *(OK|FAIL) *\]'' | tr ''\n'' '' '')"; grep -E ''FAILED +'' o.txt || true; done; done; exit $rc
 
         '
+    - name: Step times
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: steps-${{ matrix.key }}-copy13
+        path: steps
+        retention-days: 7
