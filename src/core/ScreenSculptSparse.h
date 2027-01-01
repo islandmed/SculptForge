@@ -55,6 +55,7 @@ public:
 private:
     struct Work;
     void look(const Mesh& mesh);
+    void halve();
     void finish();
     std::unique_ptr<Work> work_; // (only while it searches)
     const Mesh* mesh_ = nullptr;

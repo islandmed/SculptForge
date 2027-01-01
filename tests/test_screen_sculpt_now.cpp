@@ -366,6 +366,13 @@ TEST(sparse_points_of_a_heavy_mesh_are_the_smallest_of_each_kind) { // (more of 
     }
     const std::vector<size_t> gets = SparsePoints::shared(wants, SparsePoints::kAll);
     for (size_t k = 0; k < gets.size(); ++k) CHECK(made->kinds[k].to - made->kinds[k].from == gets[k]);
+    // (No part of it is a long one: with next to no time each step does one, and choosing and putting in order are as many again as the looking.)
+    SparseSearch search;
+    search.begin(m);
+    size_t steps = 1;
+    while (!search.step(m, 1e-9)) ++steps;
+    CHECK(search.made()->who == made->who);
+    CHECK(steps > 2 * (m.vertexCount() >> 15));
 }
 TEST(sparse_points_go_on_over_strokes_and_never_outlive_their_triangles) {
     Mesh m = makeQuadSphere(300, 1.4f);

@@ -15,6 +15,7 @@ namespace {
 constexpr int kLow = -149, kKinds = 128 - kLow; // every power of two a float has
 constexpr size_t kPiece = 1 << 12, kGo = 1 << 15; // points of a block, and looked at in one go (some tenths of a millisecond)
 constexpr size_t kRoom = 3 * SparsePoints::kEach;  // of one kind, until the half of them goes
+constexpr size_t kShares = 64, kSorts = 8;         // a kind is put in order in so many shares, so many of them in one go
 
 // Every number has one of its own, with no pattern left of a mesh's rows.
 uint32_t scattered(uint32_t v) {
@@ -46,6 +47,7 @@ struct SparseSearch::Work {
         size_t found = 0;
         uint32_t below = ~0u;      // no greater number is kept
         std::vector<uint64_t> who; // (the scattered number, the point's own)
+        std::vector<uint32_t> first; // (once in order: the points wanted of it)
     };
     std::vector<Some> kinds = std::vector<Some>(size_t(kKinds));
     struct Block {
@@ -54,7 +56,14 @@ struct SparseSearch::Work {
     };
     std::vector<Block> blocks = std::vector<Block>(kGo / kPiece);
     size_t next = 0;
+    // The kind that has too many: looked through up to `seen`, of those `kept` stay.
+    int full = kKinds;
+    size_t seen = 0, kept = 0;
     int sorted = 0; // so many kinds are in order
+    // The next one on its way there: its numbers counted by the share they belong to, then put there, then share after share sorted until enough are.
+    std::array<size_t, kShares + 1> ends{}, to{};
+    std::unique_ptr<uint64_t[]> in;
+    size_t at = 0, shares = 0;
     std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
 };
 
@@ -77,7 +86,8 @@ bool SparseSearch::step(const Mesh& mesh, double ms) {
     const auto spent = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
     double dearest = 0.0;
     for (double before = 0.0; !made_ && before + dearest < ms;) {
-        if (work_->next < points_) look(mesh);
+        if (work_->full < kKinds) halve();
+        else if (work_->next < points_) look(mesh);
         else finish();
         const double now = spent();
         dearest = std::max(dearest, now - before), before = now;
@@ -105,45 +115,67 @@ void SparseSearch::look(const Mesh& mesh) {
         for (size_t k = 0; k < size_t(kKinds); ++k) w.kinds[k].found += w.blocks[b].found[k];
         for (const auto& [kind, one] : w.blocks[b].who) w.kinds[size_t(kind)].who.push_back(one);
     }
-    for (Work::Some& kind : w.kinds)
-        if (kind.who.size() >= kRoom) {
-            kind.below /= 2;
-            std::erase_if(kind.who, [&](uint64_t one) { return uint32_t(one >> 32) > kind.below; });
-        }
-    w.next = from + n;
+    w.next = from + n, w.full = 0;
+    while (w.full < kKinds && w.kinds[size_t(w.full)].who.size() < kRoom) ++w.full;
 }
 
-// Once every point has been looked at: one kind after another put in order, then all into one list.
+// Of a kind with too many those in the upper half of the numbers go, a small part at a time.
+void SparseSearch::halve() {
+    Work& w = *work_;
+    Work::Some& kind = w.kinds[size_t(w.full)];
+    if (w.seen == 0) kind.below /= 2;
+    for (const size_t to = std::min(kind.who.size(), w.seen + kGo); w.seen < to; ++w.seen) {
+        const uint64_t one = kind.who[w.seen];
+        kind.who[w.kept] = one, w.kept += uint32_t(one >> 32) <= kind.below;
+    }
+    if (w.seen < kind.who.size()) return;
+    kind.who.resize(w.kept), w.seen = w.kept = 0;
+    while (w.full < kKinds && w.kinds[size_t(w.full)].who.size() < kRoom) ++w.full;
+}
+
+// Once every point has been looked at, also a small part at a time: one kind after another put in order, then all into one list.
 void SparseSearch::finish() {
     Work& w = *work_;
     while (w.sorted < kKinds && w.kinds[size_t(w.sorted)].who.empty()) ++w.sorted;
     if (w.sorted < kKinds) {
-        Work::Some& kind = w.kinds[size_t(w.sorted++)];
-        // (The numbers lie evenly over all there are up to `below`: shared out by size first, then each share by itself.)
-        constexpr size_t kShares = 64;
+        Work::Some& kind = w.kinds[size_t(w.sorted)];
+        const size_t n = kind.who.size();
+        // (The numbers lie evenly over all there are up to `below`.)
         const uint64_t wide = uint64_t(kind.below) / kShares + 1;
-        std::array<size_t, kShares + 1> ends{};
         const auto share = [&](uint64_t one) { return size_t((one >> 32) / wide); };
-        for (const uint64_t one : kind.who) ++ends[share(one) + 1];
-        for (size_t s = 1; s <= kShares; ++s) ends[s] += ends[s - 1];
-        std::vector<uint64_t> in(kind.who.size());
-        std::array<size_t, kShares + 1> next = ends;
-        for (const uint64_t one : kind.who) in[next[share(one)]++] = one;
-        poolFor(kShares, [&](size_t b, size_t e) {
-            for (size_t s = b; s < e; ++s) std::sort(in.begin() + std::ptrdiff_t(ends[s]), in.begin() + std::ptrdiff_t(ends[s + 1]));
-        }, 4);
-        in.resize(std::min(in.size(), SparsePoints::kEach)), kind.who = std::move(in);
+        if (w.at < n) {
+            if (w.at == 0) w.ends = {};
+            for (const size_t to = std::min(n, w.at + kGo); w.at < to; ++w.at) ++w.ends[share(kind.who[w.at]) + 1];
+            if (w.at < n) return;
+            for (size_t s = 1; s <= kShares; ++s) w.ends[s] += w.ends[s - 1];
+            w.to = w.ends, w.in = std::make_unique_for_overwrite<uint64_t[]>(n), w.shares = 0;
+        } else if (w.at < 2 * n) {
+            for (const size_t to = std::min(2 * n, w.at + kGo); w.at < to; ++w.at) {
+                const uint64_t one = kind.who[w.at - n];
+                w.in[w.to[share(one)]++] = one;
+            }
+        } else {
+            poolFor(kSorts, [&](size_t b, size_t e) {
+                for (size_t s = w.shares + b; s < w.shares + e; ++s) std::sort(w.in.get() + w.ends[s], w.in.get() + w.ends[s + 1]);
+            }, 1);
+            w.shares += kSorts;
+            const size_t enough = std::min(n, SparsePoints::kEach);
+            if (w.ends[w.shares] < enough) return;
+            kind.first.resize(enough);
+            for (size_t i = 0; i < enough; ++i) kind.first[i] = uint32_t(w.in[i]);
+            w.at = 0, ++w.sorted;
+        }
         return;
     }
     std::vector<size_t> wants;
-    for (const Work::Some& kind : w.kinds) wants.push_back(kind.who.size());
+    for (const Work::Some& kind : w.kinds) wants.push_back(kind.first.size());
     const std::vector<size_t> gets = SparsePoints::shared(wants, SparsePoints::kAll);
     auto all = std::make_shared<SparsePoints>();
     all->who.reserve(std::accumulate(gets.begin(), gets.end(), size_t(0)));
     for (size_t k = 0; k < gets.size(); ++k) {
         if (gets[k] == 0) continue;
         const uint32_t at = uint32_t(all->who.size());
-        for (size_t i = 0; i < gets[k]; ++i) all->who.push_back(uint32_t(w.kinds[k].who[i]));
+        all->who.insert(all->who.end(), w.kinds[k].first.begin(), w.kinds[k].first.begin() + std::ptrdiff_t(gets[k]));
         all->kinds.push_back({int(k) + kLow, w.kinds[k].found, at, uint32_t(all->who.size())});
     }
     all->stamp = stamp_, all->points = points_;
