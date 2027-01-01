@@ -3633,9 +3633,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_calibrate_json PROPERTIES LABELS ui TIMEOUT 60)
     # A fast stroke in the interactive loop (dabs queued, placed a few milliseconds a frame): every dab lands on the
     # pointer's circle (#19).
+    # (SF_STROKE_BACKLOG=0, here and in the ui_stroke_background tests: a machine that falls behind the pointer leaves dabs out on purpose, on a slow
+    # runner maybe more than the tenth this check allows then. With none left out it wants 98 of 100, and a missing one is a lost one.)
     add_test(NAME ui_stroke_path COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     # (and a throwaway profile never asks the public feed: the guard ends the run if it does, core/UpdateCheck.h)
-    set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NETWORK_GUARD=1")
+    set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NETWORK_GUARD=1;SF_STROKE_BACKLOG=0")
     # The pan and zoom keys in the interactive loop (0.12.5: updateKeyNav was only in the UI test loop, no key worked): tap and
     # hold of each action on its default key and rebound (tests/ui/key_nav.sfui covers the logic in the test runner's loop).
     add_test(NAME ui_key_nav_loop COMMAND sculptforge --run "new_sphere" --measure-key-nav)
@@ -3656,16 +3658,16 @@ if(SCULPTFORGE_BUILD_TESTS)
     # the stroke in the frame loop gives the same mesh, bit for bit, and its undo the mesh it started from.
     add_test(NAME ui_stroke_background COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     set_tests_properties(ui_stroke_background PROPERTIES LABELS ui TIMEOUT 60
-                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1")
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0")
     # The same with Background Preview (experimental): the preview never changes the mesh and the frame no longer waits
     # for a batch; the stroke still replays bit for bit.
     add_test(NAME ui_stroke_background_preview COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     set_tests_properties(ui_stroke_background_preview PROPERTIES LABELS ui TIMEOUT 60
-                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_BG_GHOST=1")
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0;SF_BG_GHOST=1")
     # And with the persistent upload (experimental, SF_PERSISTENT_UPLOAD): staging buffers instead of glBufferSubData.
     add_test(NAME ui_stroke_persistent_upload COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     set_tests_properties(ui_stroke_persistent_upload PROPERTIES LABELS ui TIMEOUT 60
-                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_BG_GHOST=1;SF_PERSISTENT_UPLOAD=1")
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0;SF_BG_GHOST=1;SF_PERSISTENT_UPLOAD=1")
     # Predictive strokes with the brush size changing every frame mid-stroke: each batch of dabs keeps the size it
     # was handed (no data race with the solver thread), replaying the stroke without the thread gives the same
     # mesh, bit for bit, and its undo the mesh it started from.

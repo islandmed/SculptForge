@@ -1679,10 +1679,12 @@ int App::run() {
                 const float spacing = dabSpacingPx(radiusPx_, 0.15f);
                 const double expected = 4.0 * 3.14159265358979 * double(sm.r) / double(spacing);
                 if (std::getenv("SF_MEASURE_RESIZE")) return 0; // (the spacing changed with the size: verify checked it)
-                const bool enough = double(sm.dabs.size()) >= 0.9 * expected, onCircle = !off.empty() && off.back() < spacing;
+                const char* backlog = std::getenv("SF_STROKE_BACKLOG");
+                const double wanted = (backlog && std::string_view(backlog) == "0" ? 0.98 : 0.9) * expected; // (0: none is left out to keep up, so none may be missing but what the chords between samples save)
+                const bool enough = double(sm.dabs.size()) >= wanted, onCircle = !off.empty() && off.back() < spacing;
                 if (!enough || !onCircle)
-                    std::printf("Stroke check failed: %zu dabs (want %.0f or more), worst %.1f px off the circle (want under %.1f)\n",
-                                sm.dabs.size(), 0.9 * expected, double(off.empty() ? 0.0f : off.back()), double(spacing));
+                    std::printf("Stroke check failed: %zu dabs placed (want %.0f or more of %.0f), %llu made, worst %.1f px off the circle (want under %.1f)\n",
+                                sm.dabs.size(), wanted, expected, (unsigned long long)dabQueue_.given(), double(off.empty() ? 0.0f : off.back()), double(spacing));
                 return enough && onCircle ? 0 : 1;
             }
         }
