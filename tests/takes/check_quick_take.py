@@ -395,17 +395,21 @@ def taken_back(name, mirrored):
         fails.append(f"{name}: after the undo the stroke in the strip is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
 
 
-def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
+def second_try(name, catching=False, legs=2, held=True, before=5, more=2):
     """A press in that strip with six strokes waiting and more presses behind it. catching: it comes while the carving stroke is still catching up on the picture (the pen
     is up, dabs of it are still to be placed), so its first try is itself a held one.
     Else after the carving stroke's lift. That one goes there and back over so many legs, and the pen stands on every turn: its dabs lie the same in every play, however
     fast the machine is. (By the clock a turn fell between two frames, five to seven dabs came of one play, and what the press found was chance.) The longer it carves, the
-    further the outline goes in. held: what comes out behind has not been seen yet, the press waits for one whole frame. Not held: the carving stroke itself has
-    reached the ball behind, that ground is in the picture, and the press begins at once. Either way its stroke is the one that waited for each before it."""
+    further the outline goes in. held (two legs): every dab is on the ball in front, what comes out behind has not been seen yet, the press waits for one whole frame.
+    Not held (three): the last two dabs have gone onto the ball behind, on the side that faces the eye, so that ground is in the picture and the press begins at once.
+    (Where the pen doesn't know that ball's own few points they land on its far side: nothing shows, and the press waits.) Either way its stroke is the one that waited
+    for each before it."""
     global BALL
     BALL = 9
     lines, begin, done, export, _ = scene(True)
     places = measured(begin, done)
+    known = ["wait_value picture_coarse_known == 1 30"]  # (looked for a part each frame once the model is there: a press before that goes without)
+    lines += known
     word = lambda play_line, s: "drag_path " + " ".join(play_line.split()[1:5]) + f" view S={s}"
     first = [f"drag_path 0.47 {0.44 + 0.02 * i:.2f} 0.50 {0.45 + 0.02 * i:.2f} view S=0.1" for i in range(before)]
     x0, y0, x1, y1 = places["carve"][1].split()[1:5]
@@ -423,7 +427,7 @@ def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
     script = os.path.join(root, name + ".sfui")
     open(script, "w").write("\n".join(lines + ([] if catching else export("quick"))) + "\n")
     if not catching:  # the same strokes, each waited for: a play of its own beside it, and no lay in it is held up (seven times four seconds for nothing)
-        twin, _, _, _, _ = scene(True)
+        twin = scene(True)[0] + known
         for one in first:
             twin += [one] + done
         twin += carve + done + export("carved") + press + done + export("waited")
@@ -564,9 +568,9 @@ elif part == "turned_more":
 elif part == "second_try":
     second_try("catching-up", catching=True)
 elif part == "second_try_lift":
-    second_try("after-the-lift", legs=3)
+    second_try("after-the-lift", legs=2)
 elif part == "second_try_seen":
-    second_try("ground-seen", legs=4, held=False)
+    second_try("ground-seen", legs=3, held=False)
 elif part == "undone":
     taken_back("undone-strip", mirrored=False)
 elif part == "undone_mirror":
