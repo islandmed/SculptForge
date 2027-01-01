@@ -1869,9 +1869,12 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
 // A held press is replayed in the view it was made in. Turned since, no frame shows that view, and none will: the stroke would wait for all before it and then go by
 // the brush on the mesh. So the view is drawn once more from there, into the view's own target; the frame's own drawing comes after it and goes over it in the
 // window, both panes of a split view (there a press waits for the strokes before it in any case). Not in settleStrokes, nor before the first frame. True: drawn, and the view counts as still until the replay is over.
-bool App::drawHeldView() {
+bool App::drawHeldView(const PressBrush* brush) {
     const char* const on = std::getenv("SF_HELD_VIEW"); // (0: as it was; a test and the 28M takes play both)
     if ((on && *on == '0') || settling_ || sceneDrawn_.x == 0 || drag_ != Drag::None || picture_ || !screenFirstOn() || screenFirstRefusal(true)) return false;
+    // Only for a stroke that goes on a picture (the brush, the keys and the tool are the press's own by now): Move, a mask, paint or the gizmo never use the drawing.
+    if (!screenFirstTakes(activeBrush()) || paintMode_ || paintRgb_ || (brush && (brush->mask || brush->faceGroup)) || (inputMods() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) || gizmoActive() || polyMode_ || tubeDraw_)
+        return false;
     if (uiPrefs_.splitView && (!pictureStrokes_.empty() || canvasRect() != splitPaneRect(splitActive_))) return false; // (the pane it was made in is the one worked in)
     if ((renderer_.pictureStands() && screenFirstSameView()) || !renderer_.pictureRefusal(camera_)) return false;
     SF_SPAN("picture: a held press's view");

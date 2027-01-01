@@ -568,7 +568,7 @@ void App::replayHeldPointer() {
         heldHandle_ = h.handle;
         if (h.kind == HeldPointer::Down && h.button == SDL_BUTTON_LEFT && !view && !moving) {
             const std::pair<bool, bool> now{perf_.movingNow, perf_.proxyNow};
-            if (drawHeldView()) moving = now;
+            if (drawHeldView(h.brush.get())) moving = now;
         }
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
