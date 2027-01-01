@@ -503,6 +503,7 @@ private:
     float targetFontDensity(float scale) const; // what fontDensity_ should be at UI scale `scale` (the window's display)
     float baseUiScale() const;           // the scale before Menu size: Preferences' choice or Automatic (Config.cpp)
     int menuSizePct() const;             // Menu size now, percent
+    float unitsPerPoint() const;         // window units in one point (iPad) or dp (Android): a finger's size whatever the UI scale is
     bool menuSizeIsPhone() const;        // a phone class window (short side under shell::kPhoneShortSide logical px at the base scale)
     int menuSizeMax() const;             // its top: 130, a phone's 110
     void setMenuSize(int pct);           // 0 = back to the default; rebuilds the UI live

@@ -1165,7 +1165,7 @@ void App::openPathConfirmed(const std::string& path) {
 }
 
 void App::drawFileMenuProjectItems() {
-    std::optional<ui::TouchRows> rows(std::in_place, ui::kTouchRowPitch * uiScale_); // (fingers: 48 dp rows, up to the slider)
+    std::optional<ui::TouchRows> rows(std::in_place, ui::TouchRows::Pitch(uiScale_)); // (fingers: 48 dp rows, up to the slider)
     if (ImGui::BeginMenu(tr("Open Recent"), !recentFiles_.empty())) {
         const size_t before = recentFiles_.size();
         recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);

@@ -2030,6 +2030,12 @@ float App::baseUiScale() const {
     return resolveUiScale(uiScalePreference(), automatic);
 }
 
+float App::unitsPerPoint() const {
+    if (touchDisplay_.w > 0 || displayScaleOverride_ > 0.0f) return displayScaleOverride_ > 0.0f ? displayScaleOverride_ : 1.0f; // (UI tests)
+    const float density = window_ ? SDL_GetWindowPixelDensity(window_) : 0.0f, scale = window_ ? SDL_GetWindowDisplayScale(window_) : 0.0f;
+    return density > 0.0f && scale > 0.0f ? scale / density : 1.0f;
+}
+
 // Menu size (owner 12-09, "people should be able to adjust the size of the menus"): the scale the UI is built at times the chosen 70-130 %.
 // A phone (short side under kPhoneShortSide logical px at the base scale) tops out at 110 %.
 bool App::menuSizeIsPhone() const {

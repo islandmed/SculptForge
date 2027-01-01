@@ -74,10 +74,22 @@ class TouchRows {
 public:
     explicit TouchRows(float pitch);
     ~TouchRows();
+    static float Pitch(float uiScale); // kTouchRowPitch x the UI scale, or the pitch a TouchPitch scope sets
     TouchRows(const TouchRows&) = delete;
     TouchRows& operator=(const TouchRows&) = delete;
 private:
     bool pushed_ = false;
+};
+// While one lives, the rows that ask TouchRows::Pitch are `pitch` px apart (0: as ever). A tablet's File menu: a true 48 dp, where 48 x the
+// UI scale is 62-72 pt on an iPad (owner 12-31, iPad 12.9: "it's massive"); never less than a row of text needs.
+class TouchPitch {
+public:
+    explicit TouchPitch(float pitch);
+    ~TouchPitch();
+    TouchPitch(const TouchPitch&) = delete;
+    TouchPitch& operator=(const TouchPitch&) = delete;
+private:
+    float before_;
 };
 // A phone or a small tablet on fingers (short side under 600 dp): menu rows leave out their keyboard shortcuts, which crowd the
 // row's edge there ("Ctrl+Shift+S" against the scrollbar at 360 dp) and need a keyboard few phones have.

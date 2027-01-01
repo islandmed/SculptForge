@@ -758,6 +758,7 @@ float TouchHit(float visual) { return g_touchLayout ? std::max(visual, kMinTouch
 namespace {
 ImGuiID g_rowsWindow = 0;
 float g_rowsEndY = -1.0f;
+float g_touchPitch = 0.0f; // (a TouchPitch scope's)
 } // namespace
 TouchRows::TouchRows(float pitch) {
     if (!g_touchLayout) return;
@@ -769,6 +770,11 @@ TouchRows::TouchRows(float pitch) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, rowGap));
     pushed_ = true;
 }
+float TouchRows::Pitch(float uiScale) { return g_touchPitch > 0.0f ? g_touchPitch : kTouchRowPitch * uiScale; }
+TouchPitch::TouchPitch(float pitch) : before_(g_touchPitch) {
+    g_touchPitch = pitch > 0.0f ? std::round(std::max(pitch, ImGui::GetTextLineHeight() * 1.5f)) : 0.0f;
+}
+TouchPitch::~TouchPitch() { g_touchPitch = before_; }
 TouchRows::~TouchRows() {
     if (!pushed_) return;
     ImGui::PopStyleVar();

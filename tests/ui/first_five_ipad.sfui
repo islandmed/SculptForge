@@ -50,10 +50,10 @@ touch_tap "Save"
 wait 0.4
 expect_value dialogs_requested == 1
 shot 06-save
-# Export is further down the same File sheet ("Import / Export", past Autosave): a finger has to scroll to it.
+# Export is a sub-menu of the same File sheet, on screen without scrolling.
 touch_tap "File##menu.file"
 wait 0.3
-expect_text Import / Export
+expect "Export##file.export_menu"
 shot 07-export-below
 key escape
 # @end
