@@ -157,14 +157,14 @@ void segmented(App& app, std::initializer_list<const char*> ids, float width = -
 }
 
 // A menu-style row for an action: label, shortcut on the right, check mark for toggles.
-void menuAction(App& app, const char* id) {
+void menuAction(App& app, const char* id, const char* text = nullptr) { // text: another label than the action's
     const Action* a = app.actions().find(id);
     if (!a) return;
     const std::string shortcut = ui::TouchShortcutsHidden(app.uiScale()) ? std::string() : chordDisplay(app.actions().shortcutText(id));
     const bool enabled = !a->enabled || a->enabled();
     const bool checked = a->checked && a->checked();
-    const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id; // no icons: they'd misalign with the plain project items
-    const ui::TouchRows rows(ui::kTouchRowPitch * app.uiScale()); // (fingers: a 48 dp row)
+    const std::string label = std::string(text ? tr(text) : trAction(a->id, a->label)) + "##" + a->id; // no icons: they'd misalign with the plain project items
+    const ui::TouchRows rows(ui::TouchRows::Pitch(app.uiScale())); // (fingers: a 48 dp row)
     if (ImGui::MenuItem(label.c_str(), shortcut.empty() ? nullptr : shortcut.c_str(), checked, enabled) && a->run) {
         app.actions().touch(a->id);
         app.runInteractive(a->run);
@@ -1035,10 +1035,14 @@ constexpr bool kDesktopExchange = false;
 constexpr bool kDesktopExchange = true;
 #endif
 
+// A tablet (owner 12-31, iPad 12.9: "the file menu needs to be more compact"): rows a true 48 dp apart, and Import and Export each a
+// sub-menu, so the whole menu is on screen at once. Every row of the long list is in one of the two. Phones and the mouse: the long list.
 void App::drawPalette_File() {
+    const bool tablet = ui::TouchLayout() && !phoneSizedWindow() && myPanelSection_.empty(); // (My Panel looks for a pinned control here: a closed sub-menu would hide it)
+    const ui::TouchPitch pitch(tablet ? ui::kTouchRowPitch * unitsPerPoint() : 0.0f);
     menuAction(*this, "file.new_sphere");
     menuAction(*this, "file.new_plane");
-    if (const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); ImGui::BeginMenu(tr("New from Starter Mesh"))) {
+    if (const ui::TouchRows rows(ui::TouchRows::Pitch(uiScale_)); ImGui::BeginMenu(tr("New from Starter Mesh"))) {
         menuAction(*this, "head.new"); // the Parametric Head first: shaped with sliders (PanelParamHead.cpp)
         for (const StarterMesh& m : starterMeshes()) {
             if (ImGui::MenuItem((std::string(m.name) + "##starter." + m.id).c_str())) {
@@ -1054,29 +1058,53 @@ void App::drawPalette_File() {
     ImGui::Separator();
     menuAction(*this, "file.open");
     drawFileMenuProjectItems(); // Open Recent, Save, Save As, autosave
-    tray::GroupLabel(*this, "Import / Export");
-    drawExportSizeLine();
-    drawExportActiveOnly();
-    menuAction(*this, "file.import");
-    if (kDesktopExchange && (newerMenuRows() || usdWatch_.active())) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
-        menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
+    const auto watchUsd = [this] {
+        if (kDesktopExchange && (newerMenuRows() || usdWatch_.active())) // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
+            menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
+    };
+    const auto exports = [this] {
+        for (const char* id : {"file.export_obj", "file.export_stl", "file.export_glb", "file.export_lods", "file.export_usd",
+                               "file.export_fbx_plain", "file.export_fbx"})
+            menuAction(*this, id);
+        if (kDesktopExchange) menuAction(*this, "file.export_turntable"); // an MP4 or a GIF through ffmpeg: desktop only (PanelTurntable.cpp)
+        if (kDesktopExchange) menuAction(*this, "file.send_unreal");
+        menuAction(*this, "file.save_splats");
+        if (kDesktopExchange && policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)
+    };
+    const bool forgeNotes = newerMenuRows() || forgeNotesLoaded(); // Forge Notes (PanelForgeNotes.cpp); Classic: with the newer rows
+    if (tablet) {
+        ImGui::Separator();
+        const auto subMenu = [this](const char* label) {
+            const ui::TouchRows rows(ui::TouchRows::Pitch(uiScale_));
+            return ImGui::BeginMenu(label);
+        };
+        if (subMenu((std::string(tr("Import")) + "##file.import_menu").c_str())) {
+            menuAction(*this, "file.import", "Append as Part");
+            watchUsd();
+            if (forgeNotes) menuAction(*this, "file.import_forge_notes");
+            menuAction(*this, "pack.install"); // a review screen first (PanelPacks.cpp)
+            ImGui::EndMenu();
+        }
+        if (subMenu((std::string(tr("Export")) + "##file.export_menu").c_str())) {
+            drawExportSizeLine();
+            drawExportActiveOnly();
+            exports();
+            if (forgeNotes) menuAction(*this, "file.export_forge_notes");
+            ImGui::EndMenu();
+        }
+    } else {
+        tray::GroupLabel(*this, "Import / Export");
+        drawExportSizeLine();
+        drawExportActiveOnly();
+        menuAction(*this, "file.import");
+        watchUsd();
+        exports();
+        if (forgeNotes) {
+            menuAction(*this, "file.export_forge_notes");
+            menuAction(*this, "file.import_forge_notes");
+        }
+        menuAction(*this, "pack.install"); // a review screen first (PanelPacks.cpp)
     }
-    menuAction(*this, "file.export_obj");
-    menuAction(*this, "file.export_stl");
-    menuAction(*this, "file.export_glb");
-    menuAction(*this, "file.export_lods");
-    menuAction(*this, "file.export_usd");
-    menuAction(*this, "file.export_fbx_plain");
-    menuAction(*this, "file.export_fbx");
-    if (kDesktopExchange) menuAction(*this, "file.export_turntable"); // an MP4 or a GIF through ffmpeg: desktop only (PanelTurntable.cpp)
-    if (kDesktopExchange) menuAction(*this, "file.send_unreal");
-    menuAction(*this, "file.save_splats");
-    if (kDesktopExchange && policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)
-    if (newerMenuRows() || forgeNotesLoaded()) { // Forge Notes (PanelForgeNotes.cpp); Classic: with the newer rows
-        menuAction(*this, "file.export_forge_notes");
-        menuAction(*this, "file.import_forge_notes");
-    }
-    menuAction(*this, "pack.install"); // a review screen first (PanelPacks.cpp)
     if (kDesktopExchange) {
         ImGui::Separator();
         drawBridgeMenu();
