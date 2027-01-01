@@ -351,7 +351,8 @@ TEST(sparse_points_are_the_same_in_any_parts_and_on_any_number_of_threads_and_ev
 
 // The mesh is its owner's again as soon as close() is back, whatever he does to it then; other triangles, and old ones brought back, are searched anew.
 TEST(sparse_points_of_a_heavy_mesh_are_the_smallest_of_each_kind) { // (more of one kind than there is room for while it looks)
-    const Mesh m = makeQuadSphere(420, 1.4f);
+    Mesh m = makeQuadSphere(420, 1.4f);
+    m.clearDirty(); // (of triangles still changing nothing is read)
     const auto made = sparseOf(m, 0.5);
     std::map<int, size_t> all;
     for (uint32_t v = 0; v < m.vertexCount(); ++v) ++all[SparsePoints::apart(m, v)];
