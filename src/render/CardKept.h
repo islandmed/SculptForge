@@ -93,8 +93,9 @@ public:
     void release();
     // The view's projection, narrowed to the pixel round `at` (-1 to 1 each way, up is +1) of a view so many pixels wide and high.
     static glm::mat4 narrowed(const glm::mat4& proj, glm::vec2 at, glm::vec2 pixels);
-    // `proj` narrowed; cardUnit: the numbers' texture unit, the kept places on theirs; `fronts`: back faces are seen through; `draw`: the triangles of points.vao.
-    Said at(const CardKeptPoints& points, const glm::mat4& view, const glm::mat4& proj, int cardUnit, bool fronts, const std::function<void()>& draw, glm::vec3& place);
+    // `proj` narrowed; cardUnit: the numbers' texture unit, the kept places on theirs; `fronts`: back faces are seen through; `draw`: the triangles of points.vao,
+    // asked for twice: those of the clusters the drag reaches, and the others (false), which stand as on the mesh: nothing is kept for them.
+    Said at(const CardKeptPoints& points, const glm::mat4& view, const glm::mat4& proj, int cardUnit, bool fronts, const std::function<void(bool reached)>& draw, glm::vec3& place);
 
 private:
     GLuint program_ = 0, fbo_ = 0, color_ = 0, depth_ = 0;

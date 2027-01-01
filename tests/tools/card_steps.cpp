@@ -115,7 +115,7 @@ void main() {
 )";
 
 // Rays over the whole view, past the model's edge too: the one-pixel drawing of what `points` shows against the mesh the drags are laid on.
-bool pressMeets(CardPick& pick, const CardKeptPoints& points, GLuint indices, const UploadOrder& order, std::span<const ClusterBounds> bounds, const Mesh& mesh, const BVH& bvh, bool wrong) {
+bool pressMeets(CardPick& pick, const CardKeptPoints& points, GLuint indices, const UploadOrder& order, std::span<const ClusterBounds> bounds, const GrabWeights& card, const Mesh& mesh, const BVH& bvh, bool wrong) {
     bool good = true;
     const glm::vec2 size(1400.0f, 1000.0f);
     for (int which = 0; which < 4; ++which) { // as it is | parallel | mirrored, front faces only | the same from inside the ball: nothing
@@ -136,10 +136,10 @@ bool pressMeets(CardPick& pick, const CardKeptPoints& points, GLuint indices, co
                 const bool want = bvh.raycast(mesh, from, dir, hit, fronts);
                 const glm::mat4 proj = CardPick::narrowed(eye.projection(), {2.0f * x / size.x - 1.0f, 1.0f - 2.0f * y / size.y}, size);
                 const CullView near = CullView::from(eye.view(), proj);
-                const CardPick::Said said = pick.at(points, eye.view(), proj, 0, fronts, [&] {
+                const CardPick::Said said = pick.at(points, eye.view(), proj, 0, fronts, [&](bool reached) {
                     gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices);
                     for (uint32_t c = 0; c < order.clusters().size(); ++c)
-                        if (insideFrustum(near, bounds[c]))
+                        if (card.reaches(c) == reached && insideFrustum(near, bounds[c]))
                             gl::DrawElementsBaseVertex(GL_TRIANGLES, GLsizei(order.clusterTriangles(c) * 3), GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(size_t(order.firstTriangle(c)) * 3 * sizeof(uint16_t)),
                                                    GLint(order.clusters()[c].firstVertex));
                 }, place);
@@ -365,7 +365,7 @@ int kept() {
                 for (size_t s = k.firstVertex; s < k.firstVertex + k.vertexCount && s < order.size(); ++s) b.expand(glm::vec3(chained[0][s]));
                 shown[c].center = b.center(), shown[c].radius = 0.5f * glm::length(b.max - b.min) + 1e-3f;
             }
-            ok = pressMeets(pick, {vao, grid.origin, grid.step}, indices, order, shown, d.mesh, d.bvh, wrong);
+            ok = pressMeets(pick, {vao, grid.origin, grid.step}, indices, order, shown, card, d.mesh, d.bvh, wrong);
             bad += !ok;
             card.dropSteps();
         }

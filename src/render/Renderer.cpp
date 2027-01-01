@@ -6844,21 +6844,22 @@ CardPick::Said Renderer::dragPlace(uint32_t id, const Camera& camera, glm::vec2 
     if (!s || waitsFor(id) || !grab_.fits(s->order)) return Said::Failed;
     const glm::mat4 view = camera.view(), proj = CardPick::narrowed(camera.projection(), at, pixels);
     const CullView cull = CullView::from(view, proj);
-    std::vector<uint32_t> met;
+    std::vector<uint32_t> met, still; // (as a frame draws them: the clusters the drag reaches, and the rest, for which no places are kept)
     const size_t n = std::min(s->bounds.size(), s->drawCount.size());
     for (uint32_t c = 0; c < n; ++c) {
         if (s->drawCount[c] == 0) continue;
         ClusterBounds b = s->bounds[c];
-        if (b.radius >= 0.0f && grab_.reaches(c)) b.radius += cardMost_ * 1.001f;
-        if (insideFrustum(cull, b)) met.push_back(c);
+        const bool reached = grab_.reaches(c);
+        if (b.radius >= 0.0f && reached) b.radius += cardMost_ * 1.001f;
+        if (insideFrustum(cull, b)) (reached ? met : still).push_back(c);
     }
-    if (met.empty()) return Said::Nothing;
+    if (met.empty() && still.empty()) return Said::Nothing;
     gl::ActiveTexture(GL_TEXTURE0 + GLenum(kCardUnit));
     gl::BindTexture(GL_TEXTURE_BUFFER, cardTexture_);
     gl::ActiveTexture(GL_TEXTURE0);
     if (cardKept_.on()) cardKept_.bind();
     const size_t drawn = lastDrawn_;
-    const Said said = cardPick_.at({s->vao, s->grid.origin, s->grid.step}, view, proj, kCardUnit, fronts, [&] { drawClusters(*s, met, GL_TRIANGLES, DrawPart::Triangles, -1); }, place);
+    const Said said = cardPick_.at({s->vao, s->grid.origin, s->grid.step}, view, proj, kCardUnit, fronts, [&](bool reached) { drawClusters(*s, reached ? met : still, GL_TRIANGLES, DrawPart::Triangles, -1); }, place);
     lastDrawn_ = drawn;
     return said;
 }

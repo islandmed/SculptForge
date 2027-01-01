@@ -71,14 +71,17 @@ layout(location = 1) in uint aNormal;
 uniform vec3 uGridOrigin;
 uniform float uGridStep;
 uniform mat4 uSeen;
+uniform int uReached; // 0: a cluster the drag doesn't reach
 out vec3 vPlace;
 )";
 const char* kPickMain = R"(
 void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
     vec3 x = uGridOrigin + vec3(q) * uGridStep, n = decodeNormal(aNormal);
-    cardStart(x, n);
-    cardMove(x, n);
+    if (uReached != 0) {
+        cardStart(x, n);
+        cardMove(x, n);
+    }
     vPlace = x;
     gl_Position = uSeen * vec4(x, 1.0);
 }
@@ -403,7 +406,7 @@ glm::mat4 CardPick::narrowed(const glm::mat4& proj, glm::vec2 at, glm::vec2 pixe
     return m * proj;
 }
 
-CardPick::Said CardPick::at(const CardKeptPoints& points, const glm::mat4& view, const glm::mat4& proj, int cardUnit, bool fronts, const std::function<void()>& draw, glm::vec3& place) {
+CardPick::Said CardPick::at(const CardKeptPoints& points, const glm::mat4& view, const glm::mat4& proj, int cardUnit, bool fronts, const std::function<void(bool reached)>& draw, glm::vec3& place) {
     if (!ready_) return Said::Failed;
     const State state;
     GLint writes = 1, func = 0x0201;
@@ -424,7 +427,7 @@ CardPick::Said CardPick::at(const CardKeptPoints& points, const glm::mat4& view,
     gl::UniformMatrix4fv(u("uSeen"), 1, GL_FALSE, &seen[0][0]);
     gl::Uniform1i(u("uFronts"), !fronts ? 0 : glm::determinant(glm::mat3(view)) > 0.0f ? 1 : -1);
     gl::BindVertexArray(points.vao);
-    draw();
+    for (const bool reached : {true, false}) gl::Uniform1i(u("uReached"), reached ? 1 : 0), draw(reached);
     GLuint got[4] = {};
     gl::PixelStorei(GL_PACK_ALIGNMENT, 1);
     gl::ReadPixels(0, 0, 1, 1, 0x8D99 /* GL_RGBA_INTEGER */, GL_UNSIGNED_INT, got); // (waits for what the card still has to do: about a frame)

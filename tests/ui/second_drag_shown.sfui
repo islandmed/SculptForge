@@ -183,6 +183,54 @@ wait 0.3
 expect_value mesh_state_hash == $none
 expect_value moved_exact > 100
 
+# Begun where the first doesn't reach: nothing is kept there, it begins on the model as it stands.
+brush_size 30
+wait_idle 30
+view_drag 0.40 0.60 0.42 0.57 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+view_drag 0.47 0.36 0.45 0.33 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+remember mesh_state_hash far
+mark_view
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.60 0.42 0.57 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+view_drag 0.47 0.36 0.45 0.33 0.3
+wait 0.2
+expect_value behind_on == 1
+expect_value view_vs_mark < 0.15
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $far
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+brush_size 90
+wait_idle 30
+
 # Begun in a view turned meanwhile.
 view_drag 0.40 0.56 0.45 0.49 0.3
 wait_value strokes_waiting == 0 60

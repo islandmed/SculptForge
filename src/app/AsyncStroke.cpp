@@ -99,7 +99,7 @@ void App::StrokeSolver::wait() {
 }
 
 bool App::StrokeSolver::waitFor(double seconds) {
-    app.pictureHold_ = 0; // (tests: whoever waits here gets no frame to let go in)
+    grabHeld = false, app.pictureHold_ = 0; // (tests: whoever waits here gets no frame to let go in)
     std::unique_lock<std::mutex> lock(mutex_);
     return idle_.wait_for(lock, std::chrono::duration<double>(seconds), [this] { return !busy_.load(std::memory_order_acquire); });
 }
