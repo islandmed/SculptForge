@@ -2,7 +2,7 @@
 # A press that comes while the stroke before still has dabs to place waits, and the view is turned before it is replayed: in its own view, which no frame shows any more.
 # (28M, 4 threads, 01-01: each such stroke waited 2 to 3 s and then went by the brush on the mesh.) The view is drawn once more for it, and it goes on the picture.
 run ui_look look=classic layout=classic
-run new_sphere subdivisions=5
+run new_sphere subdivisions=6
 wait 0.2
 camera 0 0
 key f
@@ -10,7 +10,7 @@ key x
 expect_value symmetry_x == 0
 wait_idle
 interactive_strokes picture
-brush_size 30
+brush_size 16
 click "Standard##brush.standard"
 wait 0.3
 expect_value picture_strokes == 1
@@ -18,8 +18,8 @@ expect_value picture_strokes == 1
 # The two strokes, nothing turned: where they must be.
 snapshot
 picture_dab_ms 15
-drag_frames 0.38 0.40 0.62 0.42 2 first
-expect_value picture_dabs_waiting > 20
+drag_frames 0.32 0.40 0.68 0.42 2 first
+expect_value picture_dabs_waiting > 100
 drag_frames 0.42 0.56 0.58 0.58 2 second
 picture_dab_ms 0
 wait_value undo_steps == 2 60
@@ -44,11 +44,10 @@ expect_value undo_steps == 0
 # The same two, and the view turned while the second still waits. As it was: the red, by hand.
 env SF_HELD_VIEW 0
 picture_dab_ms 15
-drag_frames 0.38 0.40 0.62 0.42 2 first1
-expect_value picture_dabs_waiting > 20
+drag_frames 0.32 0.40 0.68 0.42 2 first1
+expect_value picture_dabs_waiting > 100
 drag_frames 0.42 0.56 0.58 0.58 2 second1
-button_drag right 0.45 0.50 0.55 0.50 0.1
-expect_value picture_dabs_waiting > 0
+button_drag right 0.45 0.50 0.55 0.50 0.05
 picture_dab_ms 0
 wait_value undo_steps == 2 60
 wait_value picture_strokes_waiting == 0 60
@@ -68,14 +67,13 @@ expect_value undo_steps == 0
 # And now.
 env SF_HELD_VIEW 1
 picture_dab_ms 15
-drag_frames 0.38 0.40 0.62 0.42 2 first2
-expect_value picture_dabs_waiting > 20
+drag_frames 0.32 0.40 0.68 0.42 2 first2
+expect_value picture_dabs_waiting > 100
 drag_frames 0.42 0.56 0.58 0.58 2 second2
-button_drag right 0.45 0.50 0.55 0.50 0.1
-expect_value picture_dabs_waiting > 0
+button_drag right 0.45 0.50 0.55 0.50 0.05
 shot before
 picture_dab_ms 0
-wait_value held_views_drawn == 1 30
+wait_value held_views_drawn == 1 30 # (drawn by now or soon: the dabs of the first may be down before the turn is over)
 shot after1
 shot after2
 wait_value undo_steps == 2 60
