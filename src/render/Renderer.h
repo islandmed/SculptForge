@@ -210,6 +210,16 @@ struct SceneMesh {
                            // Boolean cutter over the preview's result, app/BooleanPreview.cpp)
 };
 
+// The symmetry line (View > Show symmetry line): where up to three mirror planes cut the active Part, drawn on its surface
+// by the mesh shader (kMeshFS symmetryLine), so it follows every form, a running stroke included, and costs no geometry.
+struct SurfaceLines {
+    int count = 0; // 0: none
+    glm::vec3 point{0.0f};                 // on every plane, in the Part's own space (its mesh's, before Part::transform)
+    glm::vec3 normal[3] = {};              // each plane's, unit length, same space
+    glm::vec3 color[3] = {};               // display (sRGB)
+    float width = 2.5f;                    // framebuffer pixels
+};
+
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
 // cleared to `surround`. w == 0: the whole target.
 struct RenderViewport {
@@ -220,6 +230,7 @@ struct RenderViewport {
     // outside this rect is left as it is (the pane before drew there; the first pane clears it); secondary = no
     // screen-stroke pass (the pending dabs' preview belongs to the view the stroke is in).
     bool multi = false, keep = false, secondary = false;
+    SurfaceLines lines; // on the active Part (only the view asks for them: thumbnails and renders stay clean)
 };
 
 // Display colour of a face group id (linear RGB): a stable hash spread over
@@ -815,6 +826,7 @@ private:
     bool ensureEnvironment(int index);
     void setPbrUniforms(const MeshProgram& p, const RenderSettings& settings, bool textured, const MeshSlot& s);
     void setLightUniforms(const MeshProgram& p, const RenderSettings& settings) const;
+    void setLineUniforms(const MeshProgram& p, bool active) const; // frameLines_, on the active Part
     float drawAlpha_ = 1.0f;     // the opacity the next meshes draw with (X-Ray's see-through Parts)
     bool scaleFailed_ = false;   // the scaled view couldn't reach the window: full resolution from then on
     bool keepBackfaces_ = false;
@@ -868,6 +880,7 @@ private:
     // The frame draw() is drawing: matrices, the view's rectangle (x, y, w, h) and its culling.
     glm::mat4 frameView_{1.0f}, frameProj_{1.0f};
     glm::vec4 frameViewport_{0.0f};
+    SurfaceLines frameLines_;
     CullView frameCull_;
     glm::mat3 frameNormalFix_{1.0f}; // see normalFixFor; identity but inside drawItem
     static glm::mat3 normalFixFor(const glm::mat3& m);
@@ -881,7 +894,7 @@ private:
               showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1, coarseGroups = -1,
               hasPaint = -1, unlit = -1, normalFlipY = -1, twoSided = -1, checker = -1, checkerScale = -1, tintShift = -1, lightRot = -1,
               lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
-              lightCols = -1;
+              lightCols = -1, lineCount = -1, linePlanes = -1, lineColors = -1, lineProj = -1, lineView = -1;
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
               pbrCavity = -1, viewToEnv = -1, sh = -1, glass = -1, glassTint = -1, projZ = -1, refract = -1, invProj = -1;
         // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15), and the

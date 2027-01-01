@@ -744,7 +744,7 @@ void App::registerShellActions() {
          [this] { return renderSettings_.floorGrid; }, nullptr});
     add({"view.symmetry_line", "Show symmetry line", ICON_LC_FLIP_HORIZONTAL_2,
          "Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you "
-         "see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+         "see where strokes mirror. Off by default; saved automatically.",
          "Render", "", "symmetry_line", [this] { runCommand("symmetry_line", {}); },
          [this] { return uiPrefs_.showSymmetryLine; }, nullptr});
     add({"view.floor_grid_fixed", "Floor grid at Y=0", ICON_LC_GRID_2X2,
@@ -1490,6 +1490,8 @@ Renderer::Viewport App::canvasViewportOf(const CanvasRect& c, int fbWidth, int f
     v.y = fbHeight - bottom;
     v.h = std::max(1, bottom - top);
     v.surround = glm::vec3(theme::shellBg.x, theme::shellBg.y, theme::shellBg.z);
+    v.lines = symmetryLines_;
+    v.lines.width *= sx;
     return v;
 }
 

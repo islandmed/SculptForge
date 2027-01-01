@@ -1144,9 +1144,9 @@ SculptForge's primitives and most character exports, mirror correctly. If a stro
 the other side, the model is off-centre: turn on **Local** (below).
 
 To see where the strokes mirror, turn on **View > Show symmetry line** (also under the buttons in **Sculpt > Symmetry &
-Gizmo**): a thin line, in the axis's colour, where each mirror plane cuts the active Part (a plane seen from the side is a
-line; from a corner it shows as a square). It is off by default and kept in your preferences; scripts use
-`symmetry_line on=true|false`.
+Gizmo**): a thin line on the surface, in the axis's colour, where each mirror plane cuts the active Part. It follows the
+forms as you sculpt, and the model hides the part of it that is behind. It is off by default and kept in your preferences;
+scripts use `symmetry_line on=true|false`.
 
 ### Radial symmetry
 

@@ -22,15 +22,35 @@ wait 0.4
 expect_value symmetry_lines_drawn == 1
 shot front-on
 
-# Seen from a corner the plane shows as a square; turning on Y and Z draws theirs too; no axis on, no line.
+# Seen from a corner it curves over the surface, and only there; turning on Y and Z draws theirs too; no axis on, no line.
+# (tint@: coloured pixels in the view, below the brush cursor; the clay has none. Each axis alone, then all three.)
 camera 40 -25
+run symmetry_line on=false
+wait 0.3
+shot corner-none
+expect_value tint@0.17,0.4,0.7,0.85 == 0
+run symmetry_line on=true
 wait 0.3
 shot corner-x
+expect_value tint@0.17,0.4,0.7,0.85 > 300
+click "X##transform.symmetry_x"
+click "Y##transform.symmetry_y"
+wait 0.3
+expect_value symmetry_lines_drawn == 1
+shot corner-y
+expect_value tint@0.17,0.4,0.7,0.85 > 300
 click "Y##transform.symmetry_y"
 click "Z##transform.symmetry_z"
 wait 0.3
+expect_value symmetry_lines_drawn == 1
+shot corner-z
+expect_value tint@0.17,0.4,0.7,0.85 > 300
+click "X##transform.symmetry_x"
+click "Y##transform.symmetry_y"
+wait 0.3
 expect_value symmetry_lines_drawn == 3
 shot corner-xyz
+expect_value tint@0.17,0.4,0.7,0.85 > 900
 click "X##transform.symmetry_x"
 click "Y##transform.symmetry_y"
 click "Z##transform.symmetry_z"

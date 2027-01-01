@@ -176,6 +176,7 @@ float App::splitSecondaryResolution() const {
 }
 
 void App::drawSceneViews(int fbW, int fbH, int samples) {
+    syncSymmetryLine();
     if (!uiPrefs_.splitView) {
         perf_.samplesUsed = renderer_.drawView(camera_, fbW, fbH, renderSettings_, canvasViewport(fbW, fbH), samples);
         return;
@@ -194,6 +195,7 @@ void App::drawSceneViews(int fbW, int fbH, int samples) {
 }
 
 void App::drawSceneCapture(int w, int h) {
+    syncSymmetryLine();
     if (!uiPrefs_.splitView) {
         renderer_.draw(camera_, w, h, renderSettings_, canvasViewport(w, h));
         return;

@@ -520,16 +520,50 @@ vec3 maskTint(vec3 c, float m) {
     vec3 tinted = uMaskColor.w > 0.5 ? uMaskColor.rgb : c * vec3(0.20, 0.22, 0.30) + vec3(0.006, 0.008, 0.016);
     return mix(c, tinted, k);
 }
+// The symmetry line (SurfaceLines): where a mirror plane cuts the surface, a line of even width on the screen. The pixel's
+// view-space point comes from its depth, and how fast the plane's distance changes per pixel from the smooth normal, not
+// from dFdx: on triangles near or under a pixel those slopes are noise, and the line would fray.
+uniform int uLineCount;     // 0: none
+uniform vec4 uLinePlane[3]; // view space: unit normal, offset
+uniform vec3 uLineColor[3]; // display colour
+uniform vec4 uLineProj;     // the projection's [0][0], [1][1], [2][2], [3][2]
+uniform vec4 uLineView;     // the view's centre (ndc, the lens shift), 1 for an orthographic view, half the width in pixels
+float symmetryLine(inout vec3 g) { // returns how much of the pixel the line covers
+    if (uLineCount == 0) return 0.0;
+    vec2 at = ((gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0 - uLineView.xy) / uLineProj.xy;
+    float zn = gl_FragCoord.z * 2.0 - 1.0;
+    bool ortho = uLineView.z > 0.5;
+    float z = ortho ? (zn - uLineProj.w) / uLineProj.z : -uLineProj.w / (zn + uLineProj.z);
+    vec3 ray = ortho ? vec3(0.0, 0.0, -1.0) : vec3(at, -1.0);
+    vec3 p = ortho ? vec3(at, z) : ray * -z;
+    vec2 px = 2.0 * (ortho ? 1.0 : -z) / (uLineProj.xy * uViewport.zw); // a pixel's size there
+    // One pixel right and one up, along the surface (its tangent plane; held back at the very rim).
+    float facing = dot(gShadeN, ray);
+    facing = (facing < 0.0 ? -1.0 : 1.0) * max(abs(facing), 0.04);
+    vec3 du = vec3(px.x, 0.0, 0.0) - ray * (gShadeN.x * px.x / facing);
+    vec3 dv = vec3(0.0, px.y, 0.0) - ray * (gShadeN.y * px.y / facing);
+    float cover = 0.0;
+    for (int i = 0; i < uLineCount; ++i) {
+        float d = abs(dot(uLinePlane[i].xyz, p) + uLinePlane[i].w);
+        float slope = length(vec2(dot(uLinePlane[i].xyz, du), dot(uLinePlane[i].xyz, dv)));
+        // (a face lying in the plane has no line on it: without the fade the whole face would fill)
+        float a = clamp(uLineView.w + 0.5 - d / max(slope, 1e-20), 0.0, 1.0) * smoothstep(0.01, 0.05, slope / px.y);
+        g = mix(g, uLineColor[i], a);
+        cover = max(cover, a);
+    }
+    return cover;
+}
 vec4 finish(vec3 c) {
     if (uDim == 1) c = mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), 0.25) * 0.72;
     vec3 g = pow(c, vec3(1.0 / 2.2));
 #ifdef MICRO
     g = mix(g, vec3(0.05, 0.05, 0.08), 0.5775 * gWire); // (the wireframe program's colour and opacity)
 #endif
+    float line = symmetryLine(g);
     // Opaque Parts under view shadows: alpha = the smooth normal's facing to the light (0.5 + 0.5 N.L), which the
     // shadow pass reads instead of the faceted normal it would rebuild from the depth, then sets back to 1.
     if (uOccAlpha == 1 && uAlpha >= 1.0) return vec4(g, 0.5 + 0.5 * dot(gShadeN, uOccLight));
-    return vec4(g, uAlpha);
+    return vec4(g, mix(uAlpha, 1.0, line));
 }
 )" // (two literals: MSVC stops at ~16K characters a literal, C2026; tools/dev/check_literals.py)
 R"(// Keep in sync with sf::face groupColor.
@@ -633,7 +667,9 @@ vec4 glassFinish(vec3 c, float cover) {
         c = maskTint(c, V_MASK);
         cover = mix(cover, 1.0, k);
     }
-    return vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), cover);
+    vec3 g = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+    float line = gl_FrontFacing ? symmetryLine(g) : 0.0; // (not the far side's, bent and broken up by the glass)
+    return vec4(g, mix(cover, 1.0, line));
 }
 )" // (two literals: MSVC stops at ~16K characters a literal, C2026; tools/dev/check_literals.py)
 R"(// The opaque scene where the view ray, bent by the index at this surface (Snell: refract with 1 / ior), leaves the
@@ -1583,6 +1619,13 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (p.lightDirs < 0) p.lightDirs = at("uLightDir");
     p.lightCols = at("uLightCol[0]");
     if (p.lightCols < 0) p.lightCols = at("uLightCol");
+    p.lineCount = at("uLineCount");
+    p.linePlanes = at("uLinePlane[0]");
+    if (p.linePlanes < 0) p.linePlanes = at("uLinePlane");
+    p.lineColors = at("uLineColor[0]");
+    if (p.lineColors < 0) p.lineColors = at("uLineColor");
+    p.lineProj = at("uLineProj");
+    p.lineView = at("uLineView");
     p.microWire = at("uMicroWire");
     p.primBase = at("uPrimBase");
     p.coarseGroups = at("uCoarseGroups");
@@ -4365,6 +4408,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         Viewport small = viewport;
         small.w = std::max(1, int(std::lround(viewport.w * scale)));
         small.h = std::max(1, int(std::lround(viewport.h * scale)));
+        small.lines.width *= scale;
         int s = samples;
         while (s > 1 && !viewTarget(width, height, s)) s /= 2;
         if (s > 1 || viewTarget(width, height, 1)) {
@@ -4397,6 +4441,7 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
         const int sw = std::max(1, int(std::lround(width * scale))), sh = std::max(1, int(std::lround(height * scale)));
         const bool inset = viewport.w > 0 && viewport.h > 0;
         Viewport small = viewport;
+        small.lines.width *= scale;
         if (inset) {
             small.x = int(std::lround(viewport.x * scale));
             small.y = int(std::lround(viewport.y * scale));
@@ -4731,6 +4776,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     frameProj_ = proj;
     frameViewport_ = inset ? glm::vec4(float(viewport.x), float(viewport.y), float(viewport.w), float(viewport.h))
                            : glm::vec4(0.0f, 0.0f, float(targetWidth), float(targetHeight));
+    frameLines_ = viewport.lines;
     frameCull_ = CullView::from(view, proj);
     cameraMoved_ = frameCull_.eye != prevEye_ || frameCull_.forward != prevForward_;
     prevEye_ = frameCull_.eye, prevForward_ = frameCull_.forward;
@@ -5438,6 +5484,7 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, int litspher
     gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
     gl::Uniform1i(p->microWire, active && settings.wireframe ? 1 : 0); // (#128: the wireframe pass skips micro levels)
     setLightUniforms(*p, settings);
+    setLineUniforms(*p, active);
     gl::Uniform1i(p->twoSided, 1);
     // Moving (Fast Navigation): a coarser target and half the budget, so orbiting stays smooth.
     const bool moving = settings.motionProxy;
@@ -5464,6 +5511,27 @@ glm::mat3 lightRotation(float yawDegrees, float pitchDegrees) {
     const glm::mat3 pitch(glm::vec3(1.0f, 0.0f, 0.0f), glm::vec3(0.0f, std::cos(p), -std::sin(p)),
                           glm::vec3(0.0f, std::sin(p), std::cos(p)));
     return yaw * pitch;
+}
+
+void Renderer::setLineUniforms(const MeshProgram& p, bool active) const {
+    const int count = active ? std::clamp(frameLines_.count, 0, 3) : 0;
+    gl::Uniform1i(p.lineCount, count);
+    if (count == 0) return;
+    glm::vec4 planes[3];
+    const glm::vec3 point(frameView_ * glm::vec4(frameLines_.point, 1.0f)); // (frameView_ has a moved Part's matrix in it)
+    const glm::mat3 turn = glm::transpose(glm::inverse(glm::mat3(frameView_)));
+    for (int i = 0; i < count; ++i) {
+        const glm::vec3 n = glm::normalize(turn * frameLines_.normal[i]);
+        planes[i] = glm::vec4(n, -glm::dot(n, point));
+    }
+    const glm::mat4& m = frameProj_;
+    const bool orthographic = m[3][3] == 1.0f;
+    gl::Uniform4fv(p.linePlanes, count, glm::value_ptr(planes[0]));
+    gl::Uniform3fv(p.lineColors, count, glm::value_ptr(frameLines_.color[0]));
+    gl::Uniform4fv(p.lineProj, 1, glm::value_ptr(glm::vec4(m[0][0], m[1][1], m[2][2], m[3][2])));
+    // The lens shift (Camera::projection): where the view's axis lands on the screen.
+    const glm::vec2 centre = orthographic ? glm::vec2(m[3][0], m[3][1]) : glm::vec2(-m[2][0], -m[2][1]);
+    gl::Uniform4fv(p.lineView, 1, glm::value_ptr(glm::vec4(centre, orthographic ? 1.0f : 0.0f, 0.5f * frameLines_.width)));
 }
 
 void Renderer::setLightUniforms(const MeshProgram& p, const RenderSettings& settings) const {
@@ -5629,6 +5697,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     if (p->coarseGroups >= 0) gl::Uniform1i(p->coarseGroups, 0); // (the coarse draw sets it)
     gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
     setLightUniforms(*p, settings);
+    setLineUniforms(*p, active);
     if (features & kGlass) setGlassUniforms(*p, s);
     gl::Uniform1i(p->twoSided, 1);
     gl::Uniform1i(p->checker, checker ? 1 : 0);
