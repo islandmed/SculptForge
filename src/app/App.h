@@ -4993,6 +4993,8 @@ private:
     bool pictureEnds_ = false; // in screenFirstRelease()
     std::optional<CanvasRect> pictureLiftCanvas_; // the canvas as the pen came up: a window resized since is not where the waiting dabs were drawn
     bool pictureLiftWaits_ = false; // the pen is up, dabs of its stroke on the picture are still to be placed: the stroke ends with the last
+    struct { double worst = 0.0, sum = 0.0; int times = 0; size_t strokes = 0, dabs = 0, most = 0; } pictureHanded_; // what handing the waiting strokes to the card cost while one catches up after a turn, ms (log)
+    bool pictureLiftTurned_ = false; // ... and the view has been turned since: its picture is gone, the turned view shows the dabs there are
     bool drainNextFrame_ = false; // the stroke ended: the queue runs next frame (a stroke's end and a press are both long)
     static constexpr const char* kHeldPress = "(stroke)";
     static constexpr const char* kOrInvert = "(or invert)"; // an argument of a hide box waiting in drainQueue_: one that holds nothing inverts the visibility (facegroupMouseUp)

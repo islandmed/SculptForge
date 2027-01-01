@@ -1,0 +1,3 @@
+• Picking a project from the system's file list a second time no longer replaces what you saved in it since.
+• A model picked from Recent or Downloads in the system's file list opens.
+• New icon: the SculptForge lion head.
