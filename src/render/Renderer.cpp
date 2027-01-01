@@ -2347,6 +2347,7 @@ void Renderer::shutdown() {
     screenPass_.release();
     grab_.release();
     cardKept_.release();
+    cardPick_.release();
     picture_.release();
     pictureHeld_ = false;
     if (paneFbo_) gl::DeleteFramebuffers(1, &paneFbo_), gl::DeleteTextures(1, &paneTex_);
@@ -6831,6 +6832,35 @@ bool Renderer::setCardRun(uint32_t id, const CardRun& all, std::span<const SymCo
         cardBefore_.pop_back();
     }
     return true;
+}
+
+CardPick::Said Renderer::dragPlace(uint32_t id, const Camera& camera, glm::vec2 at, glm::vec2 pixels, bool fronts, glm::vec3& place) {
+    SF_SPAN("drag: where a press meets it");
+    using Said = CardPick::Said;
+    if (!cardPick_.ready() || grabId_ != id || !grab_.steps() || cardShares_ || !cardWhole_ || !cardLast_.run.kind || cardLast_.run.kind->own != 0 || cardLast_.run.map) return Said::Failed;
+    const MeshSlot* s = nullptr;
+    for (const MeshSlot& m : slots_)
+        if (m.id == id && !m.fresh && !m.micro && !m.outOfMemory && m.patches.empty()) s = &m;
+    if (!s || waitsFor(id) || !grab_.fits(s->order)) return Said::Failed;
+    const glm::mat4 view = camera.view(), proj = CardPick::narrowed(camera.projection(), at, pixels);
+    const CullView cull = CullView::from(view, proj);
+    std::vector<uint32_t> met;
+    const size_t n = std::min(s->bounds.size(), s->drawCount.size());
+    for (uint32_t c = 0; c < n; ++c) {
+        if (s->drawCount[c] == 0) continue;
+        ClusterBounds b = s->bounds[c];
+        if (b.radius >= 0.0f && grab_.reaches(c)) b.radius += cardMost_ * 1.001f;
+        if (insideFrustum(cull, b)) met.push_back(c);
+    }
+    if (met.empty()) return Said::Nothing;
+    gl::ActiveTexture(GL_TEXTURE0 + GLenum(kCardUnit));
+    gl::BindTexture(GL_TEXTURE_BUFFER, cardTexture_);
+    gl::ActiveTexture(GL_TEXTURE0);
+    if (cardKept_.on()) cardKept_.bind();
+    const size_t drawn = lastDrawn_;
+    const Said said = cardPick_.at({s->vao, s->grid.origin, s->grid.step}, view, proj, kCardUnit, fronts, [&] { drawClusters(*s, met, GL_TRIANGLES, DrawPart::Triangles, -1); }, place);
+    lastDrawn_ = drawn;
+    return said;
 }
 
 // The last drag is done (the pen is up): what it still had open goes nowhere from here on, and the next one begins where it left the points.

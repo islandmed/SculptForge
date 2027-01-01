@@ -4,6 +4,7 @@
 // What the graphics card draws of a drag of steps against what the mesh gets of it (core/CardSteps.h), point by point: every kind the app has and the tests'
 // own one (tests/CardProbe.h), with and without symmetry and weights. In pixels of a ball 1800 high (the largest window): 95 % within 0.5, none over 2.
 // And a long drag whose steps are worked out once each (render/CardKept.h) against all of them worked anew: none over 0.05, and one wrong step is seen.
+// And where a press meets what the card shows of two drags (CardPick) against a ray on the mesh once it has both: none over half a pixel, 'no model' at the same places.
 // And a second drag behind the first, before the mesh has either: chained, in the kept places, and laid one after the other.
 #include "../CardProbe.h"
 
@@ -12,6 +13,7 @@
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
 #include "core/UploadOrder.h"
+#include "render/Camera.h"
 #include "render/CardKept.h"
 #include "render/CardShader.h"
 #include "render/Clusters.h"
@@ -25,6 +27,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -111,6 +114,56 @@ void main() {
 }
 )";
 
+// Rays over the whole view, past the model's edge too: the one-pixel drawing of what `points` shows against the mesh the drags are laid on.
+bool pressMeets(CardPick& pick, const CardKeptPoints& points, GLuint indices, const UploadOrder& order, std::span<const ClusterBounds> bounds, const Mesh& mesh, const BVH& bvh, bool wrong) {
+    bool good = true;
+    const glm::vec2 size(1400.0f, 1000.0f);
+    for (int which = 0; which < 4; ++which) { // as it is | parallel | mirrored, front faces only | the same from inside the ball: nothing
+        Camera eye;
+        eye.target = glm::vec3(0.0f), eye.distance = 3.4f, eye.yaw = 0.25f, eye.pitch = 0.2f, eye.aspect = size.x / size.y;
+        eye.ortho = which == 1;
+        if (which == 2) eye = eye.inSpaceOf(glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f)));
+        const bool fronts = which >= 2;
+        if (which == 3) eye.distance = 0.5f;
+        float worst = 0.0f;
+        int met = 0, missed = 0, unlike = 0, far = 0;
+        for (int i = 0; i < 24; ++i)
+            for (int k = 0; k < 18; ++k) {
+                const float x = (float(i) + 0.37f) / 24.0f * size.x, y = (float(k) + 0.61f) / 18.0f * size.y; // (between pixels)
+                glm::vec3 from, dir, place(0.0f);
+                eye.screenRay(x, y, size.x, size.y, from, dir);
+                RayHit hit;
+                const bool want = bvh.raycast(mesh, from, dir, hit, fronts);
+                const glm::mat4 proj = CardPick::narrowed(eye.projection(), {2.0f * x / size.x - 1.0f, 1.0f - 2.0f * y / size.y}, size);
+                const CullView near = CullView::from(eye.view(), proj);
+                const CardPick::Said said = pick.at(points, eye.view(), proj, 0, fronts, [&] {
+                    gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices);
+                    for (uint32_t c = 0; c < order.clusters().size(); ++c)
+                        if (ClusterBounds b = bounds[c]; b.radius += 0.8f, insideFrustum(near, b)) // (no drag here goes farther)
+                            gl::DrawElementsBaseVertex(GL_TRIANGLES, GLsizei(order.clusterTriangles(c) * 3), GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(size_t(order.firstTriangle(c)) * 3 * sizeof(uint16_t)),
+                                                   GLint(order.clusters()[c].firstVertex));
+                }, place);
+                if (said == CardPick::Said::Failed || want != (said == CardPick::Said::Place)) {
+                    ++unlike;
+                    continue;
+                }
+                if (!want) {
+                    ++missed;
+                    continue;
+                }
+                ++met;
+                const float off = glm::distance(place, hit.position) / eye.worldPerPixel(hit.position, size.y);
+                worst = std::max(worst, off), far += off > 0.5f;
+            }
+        const bool same = unlike == 0 && far == 0;
+        const bool ok = same != wrong || (wrong && which == 3); // (from inside no drag need be in sight)
+        std::printf("  where a press meets it, %s: %d rays on the model, %d beside it, %d unlike, %d over half a pixel, worst %.4f px%s\n", which == 0 ? "perspective" : which == 1 ? "parallel" : which == 2 ? "mirrored, front faces" : "front faces, from inside", met, missed,
+                    unlike, far, worst, ok && (met > 100 || which == 3) ? "" : "  FAILED");
+        good &= ok && (met > 100 || which == 3);
+    }
+    return good;
+}
+
 int kept() {
     const GLuint vs = shader(GL_VERTEX_SHADER, "#version 330 core\n" + cardShader() + kKeptVS), fs = shader(GL_FRAGMENT_SHADER, kFS), program = gl::CreateProgram();
     if (!vs || !fs) return 1;
@@ -136,8 +189,12 @@ int kept() {
         for (uint32_t s = k.firstVertex; s < k.firstVertex + k.vertexCount && s < order.size(); ++s) b.expand(ball.positions[from[s]]);
         bounds[c].center = b.center(), bounds[c].radius = 0.5f * glm::length(b.max - b.min) + 1e-4f;
     }
-    GLuint vao = 0, points = 0, target = 0, fbo = 0, numbers = 0, texture = 0;
+    std::vector<uint16_t> triangles(order.triangleCount() * 3);
+    for (uint32_t c = 0; c < order.clusters().size(); ++c) order.localTriangles(ball, c, triangles.data() + size_t(order.firstTriangle(c)) * 3);
+    GLuint vao = 0, points = 0, target = 0, fbo = 0, numbers = 0, texture = 0, indices = 0;
     gl::GenVertexArrays(1, &vao), gl::BindVertexArray(vao);
+    gl::GenBuffers(1, &indices), gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices);
+    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(triangles.size() * sizeof(uint16_t)), triangles.data(), GL_STATIC_DRAW);
     gl::GenBuffers(1, &points), gl::BindBuffer(GL_ARRAY_BUFFER, points);
     gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(data.size() * sizeof(PackedVertex)), data.data(), GL_STATIC_DRAW);
     gl::EnableVertexAttribArray(0), gl::VertexAttribIPointer(0, 2, GL_UNSIGNED_INT, sizeof(PackedVertex), nullptr);
@@ -239,6 +296,9 @@ int kept() {
             bad += !ok;
             card.dropSteps();
         }
+    CardPick pick;
+    while (pick.rest()) {}
+    if (!pick.ready()) ++bad, std::printf("  FAILED: where a press meets it can't be drawn\n");
     // Two drags: the second with another radius, over what the first has pulled up. Wrong: the second begun from the mesh, as if the first were not there.
     for (const bool x : {false, true})
         for (const bool wrong : {false, true}) {
@@ -294,9 +354,15 @@ int kept() {
             ok = ok && lies && (apart <= 0.05f) != wrong && d.undo.undoCount() == 2;
             std::printf("two drags, %zu copies%s: %zu + %zu steps, %zu points, kept against chained %.4f px, against the mesh p95 %.4f, worst %.4f%s\n", drags[0].copies.size(), wrong ? ", THE FIRST LOST" : "",
                         drags[0].run.count(), drags[1].run.count(), off.size(), apart, off.empty() ? 0.0f : off[off.size() * 95 / 100], off.empty() ? 0.0f : off.back(), ok ? "" : "  FAILED");
+            if (wrong) { // (the kept places hold both: the chained numbers say what is shown without the first)
+                keep.end();
+                send(list);
+            }
+            ok = pressMeets(pick, {vao, grid.origin, grid.step}, indices, order, bounds, d.mesh, d.bvh, wrong);
             bad += !ok;
             card.dropSteps();
         }
+    pick.release();
     keep.refuse(order.size()); // (a card without the room: a drag finds nothing ready, and the card isn't asked again)
     if (keep.bytes() != 0 || keep.ready(order.size()) || keep.rest(order.size(), {vao, grid.origin, grid.step}) || !keep.refused(order.size())) ++bad, std::printf("  FAILED: refused, and yet asked\n");
     keep.release(), card.release();

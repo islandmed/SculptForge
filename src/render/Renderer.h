@@ -408,6 +408,9 @@ public:
     size_t cardRoomBytes(uint32_t id) const; // ... so much for this Part
     bool cardWantsFrame() const { return cardWanted_; }
     bool drawsDrag() const { return ghost_.weights && !ghost_.dabs.empty(); } // the next frame shows a drag over the points the card has
+    // Where the ray through a point of the view meets Part `id` as the card shows it with a drag of steps on, other Parts and hidden faces left out as a ray
+    // against its mesh does: the same place, though the mesh has the drag only later. `at`: -1 to 1 each way, up is +1. Waits for the card, about a frame.
+    CardPick::Said dragPlace(uint32_t id, const Camera& camera, glm::vec2 at, glm::vec2 pixels, bool fronts, glm::vec3& place);
     bool cardKeeps() const { return cardKept_.on() && grab_.steps(); }
     size_t cardKeptBytes() const { return cardKept_.bytes(); }
     bool pictureProgramsReady() const { return aheadPicture_; }
@@ -1051,6 +1054,7 @@ private:
     GLuint waitBuffer_ = 0, waitTexture_ = 0;
     GLuint cardBuffer_ = 0, cardTexture_ = 0; // (setCardRun: the numbers)
     CardKept cardKept_;                       // (... each point after the drag's whole steps)
+    CardPick cardPick_;                       // (... where a press meets what it shows)
     uint32_t cardAhead_ = 0;
     bool cardWanted_ = false;
     bool cardBehind(uint32_t id, const CardRun& next, size_t room); // setCardRun(Behind): what is drawn so far is kept as it is

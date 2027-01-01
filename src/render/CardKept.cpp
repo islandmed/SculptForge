@@ -10,7 +10,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <utility>
 
@@ -60,6 +62,34 @@ vec3 decodeNormal(uint a) {
     n.x += n.x >= 0.0 ? -t : t;
     n.y += n.y >= 0.0 ? -t : t;
     return normalize(n);
+}
+)";
+
+const char* kPickVS = R"(
+layout(location = 0) in uvec2 aPos;
+layout(location = 1) in uint aNormal;
+uniform vec3 uGridOrigin;
+uniform float uGridStep;
+uniform mat4 uSeen;
+out vec3 vPlace;
+)";
+const char* kPickMain = R"(
+void main() {
+    uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
+    vec3 x = uGridOrigin + vec3(q) * uGridStep, n = decodeNormal(aNormal);
+    cardStart(x, n);
+    cardMove(x, n);
+    vPlace = x;
+    gl_Position = uSeen * vec4(x, 1.0);
+}
+)";
+const char* kPickFS = R"(#version 330 core
+in vec3 vPlace;
+uniform int uFronts; // 0: both sides; 1: a triangle seen from behind is not there; -1: the same in a mirrored view, which turns them round
+out uvec4 fragPlace;
+void main() {
+    if (uFronts != 0 && gl_FrontFacing != (uFronts > 0)) discard;
+    fragPlace = uvec4(floatBitsToUint(vPlace), 1u);
 }
 )";
 
@@ -263,6 +293,75 @@ bool CardKept::take(const UploadOrder& order, const std::function<bool(uint32_t)
         to_ += steps;
     }
     return true;
+}
+
+bool CardPick::rest() {
+    if (ready_ || failed_) return false;
+    if (!program_) {
+        program_ = program("#version 330 core\n" + cardShader(cardKinds()) + kPickVS + kDecode + kPickMain, kPickFS);
+        return true;
+    }
+    const State state;
+    failed_ = !linked(program_);
+    if (!failed_) {
+        gl::GenFramebuffers(1, &fbo_), gl::GenRenderbuffers(1, &color_), gl::GenRenderbuffers(1, &depth_);
+        gl::BindRenderbuffer(GL_RENDERBUFFER, color_), gl::RenderbufferStorage(GL_RENDERBUFFER, 0x8D70 /* GL_RGBA32UI */, 1, 1);
+        gl::BindRenderbuffer(GL_RENDERBUFFER, depth_), gl::RenderbufferStorage(GL_RENDERBUFFER, 0x8CAC /* GL_DEPTH_COMPONENT32F */, 1, 1);
+        gl::BindRenderbuffer(GL_RENDERBUFFER, 0);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, fbo_);
+        gl::FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color_);
+        gl::FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth_);
+        failed_ = gl::CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE;
+    }
+    if (failed_) release();
+    ready_ = !failed_;
+    return false;
+}
+
+void CardPick::release() {
+    if (program_) gl::DeleteProgram(program_);
+    if (fbo_) gl::DeleteFramebuffers(1, &fbo_);
+    for (const GLuint* b : {&color_, &depth_})
+        if (*b) gl::DeleteRenderbuffers(1, b);
+    program_ = fbo_ = color_ = depth_ = 0, ready_ = false;
+}
+
+glm::mat4 CardPick::narrowed(const glm::mat4& proj, glm::vec2 at, glm::vec2 pixels) {
+    glm::mat4 m(1.0f);
+    m[0][0] = pixels.x, m[1][1] = pixels.y;
+    m[3] = glm::vec4(-at.x * pixels.x, -at.y * pixels.y, 0.0f, 1.0f);
+    return m * proj;
+}
+
+CardPick::Said CardPick::at(const CardKeptPoints& points, const glm::mat4& view, const glm::mat4& proj, int cardUnit, bool fronts, const std::function<void()>& draw, glm::vec3& place) {
+    if (!ready_) return Said::Failed;
+    const State state;
+    GLint writes = 1, func = 0x0201;
+    gl::GetIntegerv(0x0B72 /* GL_DEPTH_WRITEMASK */, &writes), gl::GetIntegerv(0x0B74 /* GL_DEPTH_FUNC */, &func);
+    const auto u = [&](const char* n) { return gl::GetUniformLocation(program_, n); };
+    const glm::mat4 seen = proj * view;
+    gl::BindFramebuffer(GL_FRAMEBUFFER, fbo_);
+    gl::Viewport(0, 0, 1, 1);
+    gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl::DepthMask(GL_TRUE);
+    const GLuint none[4] = {};
+    gl::ClearBufferuiv(0x1800 /* GL_COLOR */, 0, none);
+    gl::Clear(GL_DEPTH_BUFFER_BIT);
+    gl::Enable(GL_DEPTH_TEST), gl::DepthFunc(0x0201 /* GL_LESS */);
+    gl::UseProgram(program_);
+    gl::Uniform1i(u("uCard"), cardUnit), gl::Uniform1i(u("uGrabWords"), GrabWeights::kUnit), gl::Uniform1i(u("uCardMap"), GrabWeights::kMapUnit), gl::Uniform1i(u("uCardKept"), CardKept::kUnit);
+    gl::Uniform3fv(u("uGridOrigin"), 1, &points.gridOrigin.x), gl::Uniform1f(u("uGridStep"), points.gridStep);
+    gl::UniformMatrix4fv(u("uSeen"), 1, GL_FALSE, &seen[0][0]);
+    gl::Uniform1i(u("uFronts"), !fronts ? 0 : glm::determinant(glm::mat3(view)) > 0.0f ? 1 : -1);
+    gl::BindVertexArray(points.vao);
+    draw();
+    GLuint got[4] = {};
+    gl::PixelStorei(GL_PACK_ALIGNMENT, 1);
+    gl::ReadPixels(0, 0, 1, 1, 0x8D99 /* GL_RGBA_INTEGER */, GL_UNSIGNED_INT, got); // (waits for what the card still has to do: about a frame)
+    gl::DepthMask(writes ? GL_TRUE : GL_FALSE), gl::DepthFunc(GLenum(func));
+    if (got[3] != 1u) return Said::Nothing;
+    std::memcpy(&place, got, sizeof place);
+    return std::isfinite(place.x + place.y + place.z) ? Said::Place : Said::Failed;
 }
 
 } // namespace sf

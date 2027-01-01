@@ -68,4 +68,24 @@ private:
     std::vector<uint8_t> kept_; // per cluster
 };
 
+// Where the ray through a pixel meets the model as a drag of steps has it on the card: for a press that comes before the mesh has the drag. The model is drawn
+// once more into ONE pixel whose middle is the ray, each point with its place on the model as the colour, so neither the depths' steps, nor the view's scale or
+// its samples come into it: the same place as a ray against the mesh once the drag is laid.
+class CardPick {
+public:
+    enum class Said { Failed, Nothing, Place };
+    bool rest(); // made while the view rests, in two calls. True: there is more to do
+    bool wanted() const { return !ready_ && !failed_; }
+    bool ready() const { return ready_; }
+    void release();
+    // The view's projection, narrowed to the pixel round `at` (-1 to 1 each way, up is +1) of a view so many pixels wide and high.
+    static glm::mat4 narrowed(const glm::mat4& proj, glm::vec2 at, glm::vec2 pixels);
+    // `proj` narrowed; cardUnit: the numbers' texture unit, the kept places on theirs; `fronts`: back faces are seen through; `draw`: the triangles of points.vao.
+    Said at(const CardKeptPoints& points, const glm::mat4& view, const glm::mat4& proj, int cardUnit, bool fronts, const std::function<void()>& draw, glm::vec3& place);
+
+private:
+    GLuint program_ = 0, fbo_ = 0, color_ = 0, depth_ = 0;
+    bool ready_ = false, failed_ = false;
+};
+
 } // namespace sf

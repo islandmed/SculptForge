@@ -1499,7 +1499,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME picture_shade COMMAND picture_shade)
     set_tests_properties(picture_shade PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen" SKIP_RETURN_CODE 77) # (77 only where the job says it has no OpenGL)
     # A drag the card draws from a list of steps (core/CardSteps.h): what it shows is what the mesh gets, for every kind.
-    add_executable(card_steps tests/tools/card_steps.cpp src/render/CardKept.cpp src/render/CardShader.cpp src/render/Clusters.cpp src/render/GrabWeights.cpp src/render/GL.cpp)
+    add_executable(card_steps tests/tools/card_steps.cpp src/render/Camera.cpp src/render/CardKept.cpp src/render/CardShader.cpp src/render/Clusters.cpp src/render/GrabWeights.cpp src/render/GL.cpp)
     target_include_directories(card_steps PRIVATE src)
     target_link_libraries(card_steps PRIVATE sculptforge_core SDL3::SDL3)
     add_test(NAME card_steps COMMAND card_steps)

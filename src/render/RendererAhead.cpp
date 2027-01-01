@@ -226,10 +226,15 @@ void Renderer::aheadOfCard(const RenderSettings& settings) {
         return;
     }
     const size_t slots = slot->order.size();
-    if (slot->fresh || slots == 0 || !vertexIdHasBase_ || neverAhead() || cardKept_.ready(slots) || cardKept_.refused(slots)) return;
+    if (slot->fresh || slots == 0 || !vertexIdHasBase_ || neverAhead()) return;
+    if (cardKept_.ready(slots) || cardKept_.refused(slots)) {
+        cardWanted_ = cardPick_.wanted();
+        if (cardWanted_ && aheadMay(settings)) cardWanted_ = cardPick_.rest();
+        return;
+    }
     cardWanted_ = true;
     if (!aheadMay(settings)) return;
-    cardWanted_ = cardKept_.rest(slots, {slot->vao, slot->grid.origin, slot->grid.step});
+    cardWanted_ = cardKept_.rest(slots, {slot->vao, slot->grid.origin, slot->grid.step}) || cardPick_.wanted();
 }
 
 bool Renderer::makeAheadTarget(AheadTarget& t, int target) {
