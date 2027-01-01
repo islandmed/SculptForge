@@ -3903,12 +3903,15 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                                  ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-seen-take blind)
       set_tests_properties(ui_picture_stroke_ahead_changes_seen PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
       # Presses on a turned view, and where a waiting stroke has carved the outline in, also with an undo between.
-      foreach(part turned turned_more outline outline_behind outline_seen undone undone_mirror second_try second_try_lift second_try_seen)
+      foreach(part turned turned_more outline outline_behind outline_seen undone undone_mirror second_try_places second_try second_try_lift second_try_seen)
         add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                         ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})
         set_tests_properties(ui_picture_stroke_${part} PROPERTIES LABELS ui TIMEOUT 1200 RUN_SERIAL TRUE)
       endforeach()
+      # (the three second_try takes press at the same places: measured once, by a test ctest runs before whichever of them it picks)
+      set_tests_properties(ui_picture_stroke_second_try_places PROPERTIES FIXTURES_SETUP second_try_places)
+      set_tests_properties(ui_picture_stroke_second_try ui_picture_stroke_second_try_lift ui_picture_stroke_second_try_seen PROPERTIES FIXTURES_REQUIRED second_try_places)
       # ... in every material: what the pen left on the picture against the mesh's own frame of the same stroke.
       add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)
