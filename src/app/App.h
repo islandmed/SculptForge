@@ -3131,6 +3131,9 @@ private:
     std::string saveNameChecked_; // the file name last looked for in the folder, and whether it was there
     bool saveNameTaken_ = false;
     void drawFileMenuProjectItems();
+    int fileMenuOpen_ = 0;    // a tablet's File menu: the list unfolded in it (1 Import, 2 Export, 0 none)
+    int fileMenuFrame_ = -2;  // ... the frame it was last drawn
+    int fileMenuScroll_ = 0;  // ... frames until the list just unfolded is scrolled into view
     void rememberRecent(const std::string& path);
     void saveProjectPrefs();
     InstallerChoice applyInstallerChoices(); // bin/installer.json: the installer's two boxes (PanelProject.cpp)

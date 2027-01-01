@@ -1,6 +1,6 @@
 # The File menu on a tablet (owner 12-31, iPad 12.9 in: "the file menu needs to be more compact... it's massive"), at an iPad's pixels
-# (CMake: 13 in both ways up, 11 in): rows a true 48 pt apart (they were 48 x the UI scale: 62-72 pt), Import and Export each a sub-menu,
-# the whole menu on screen without scrolling, and every row of the long list still there. Phones: touch_file_menu.sfui; mouse: file_menu_desktop.sfui.
+# (CMake: 13 in both ways up, 11 in): rows a true 48 pt apart (they were 48 x the UI scale: 62-72 pt), Import and Export each
+# unfold in the menu, the whole menu on screen without scrolling, and every row of the long list still there. Phones: touch_file_menu.sfui; mouse: file_menu_desktop.sfui.
 run ui_look look=classic layout=sculptforge
 run new_sphere subdivisions=3
 touch_display 2064 2752 200
@@ -39,7 +39,7 @@ expect_value "item_h:Append as Part##file.import" >= 88
 expect_value clipped_labels == 0
 shot tablet_file_import
 
-touch_tap "Export##file.export_menu" # (straight from one to the other)
+touch_tap "Export##file.export_menu" # (one at a time: Import folds)
 wait 0.4
 expect_value dropdown_open == 1
 expect_no_text Install Pack...
@@ -62,8 +62,20 @@ wait 0.3
 expect_value dropdown_open == 1
 touch_tap "Active Part only"
 wait 0.3
-android_back # (the sub-menu or the whole menu; a second Back at most)
+expect "Export##file.export_menu" # (its own row is the way back: still there, a tap folds the list)
+touch_tap "Export##file.export_menu"
 wait 0.3
+expect_value dropdown_open == 1
+expect_no_text Export OBJ...
+touch_tap "Export##file.export_menu"
+wait 0.3
+expect_text Export OBJ...
+android_back # (Back closes the menu in one)
+wait 0.3
+expect_value dropdown_open == 0
+touch_tap "File##menu.file" # (opened again: folded)
+wait 0.4
+expect_no_text Export OBJ...
 android_back
 wait 0.3
 expect_value dropdown_open == 0
