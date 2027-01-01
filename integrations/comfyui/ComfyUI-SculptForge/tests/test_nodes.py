@@ -242,8 +242,29 @@ def test_launch_app_finds_app_next_to_cli(fake_cli, monkeypatch, tmp_path):
     assert cli.find_app() == app
     started = []
     monkeypatch.setattr(cli.subprocess, "Popen", lambda args, **kw: started.append((args, kw)))
-    cli.launch_app("/tmp/a.glb")
-    assert started[0][0] == [app, "/tmp/a.glb"] and "shell" not in started[0][1]
+    model = tmp_path / "a.glb"
+    model.write_bytes(b"")
+    cli.launch_app(str(model))
+    assert started[0][0] == [app, str(model)] and "shell" not in started[0][1]
+
+
+@pytest.mark.parametrize("text", ["--an-option", "/nonexistent/a.glb", ".", "", "--an-option=a.glb"])
+def test_open_in_app_only_hands_over_existing_files(fake_cli, monkeypatch, text):
+    monkeypatch.setattr(cli, "find_app", lambda: "sculptforge")
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda *a, **kw: pytest.fail("the app was started"))
+    with pytest.raises(cli.SculptForgeError, match="not found|needs a mesh"):
+        nodes.SculptForgeOpenInApp().open(True, file_path=text)
+
+
+def test_open_in_app_gives_a_full_path(fake_cli, monkeypatch, tmp_path):
+    """A file named like an option still arrives as a path."""
+    (tmp_path / "--an-option").write_bytes(b"")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "find_app", lambda: "sculptforge")
+    started = []
+    monkeypatch.setattr(cli.subprocess, "Popen", lambda args, **kw: started.append(args))
+    nodes.SculptForgeOpenInApp().open(True, file_path="--an-option")
+    assert started == [["sculptforge", os.path.join(os.getcwd(), "--an-option")]]
 
 
 # ---------------------------------------------------------------- PLY reading/writing

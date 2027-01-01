@@ -129,7 +129,13 @@ def run(script, variables=None):
 
 
 def launch_app(path):
-    """Open a file in the SculptForge desktop app without waiting for it."""
+    """Open a file in the SculptForge desktop app without waiting for it.
+
+    Only an existing file is handed over, as a full path: text from a workflow never reaches the app as an option.
+    """
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        raise SculptForgeError(f"File not found: {path}")
     app = find_app()
     kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     if sys.platform == "win32":
