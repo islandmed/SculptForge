@@ -419,10 +419,11 @@ struct Chain {
         if (!before) pic.ground(m, 1, nullptr, {}, false, {}, nullptr, twins.get());
         return pic;
     }
-    static void draw(ScreenSculpt& pic, size_t k, BrushType brush, float radius, const std::shared_ptr<const ScreenSculpt::Rule>& rule) {
+    // `swell`: the radius goes up and down by this much along the stroke, and differs from stroke to stroke at its start, as a pen's pressure has it.
+    static void draw(ScreenSculpt& pic, size_t k, BrushType brush, float radius, const std::shared_ptr<const ScreenSculpt::Rule>& rule, float swell = 0.0f) {
         for (int i = 0; i < 30; ++i) {
             ScreenSculpt::Dab d;
-            d.x = kWide * 0.4f + 4.0f * float(i % 15), d.y = kHigh * 0.45f + 14.0f * float(k) + float(i % 3), d.radius = radius, d.strength = 1.0f, d.share = 0.5f;
+            d.x = kWide * 0.4f + 4.0f * float(i % 15), d.y = kHigh * 0.45f + 14.0f * float(k) + float(i % 3), d.radius = radius + swell * std::sin(1.7f * float(k) + 0.4f * float(i)), d.strength = 1.0f, d.share = 0.5f;
             d.brush = brush, d.rule = rule;
             pic.dab(d);
         }
@@ -515,13 +516,34 @@ TEST(screen_sculpt_a_stroke_taken_back_leaves_the_one_before_as_it_was) {
         }
 }
 
-TEST(screen_sculpt_a_grid_is_not_handed_to_another_brush_or_mirror) {
+TEST(screen_sculpt_a_grid_goes_on_through_radii_that_differ_at_one_spacing) {
+    for (const bool mirrored : {false, true})
+        for (const BrushType brush : {BrushType::Clay, BrushType::Standard})
+            for (const float radius : {60.0f, 140.0f}) { // (every pixel a point, and 3 apart; the swell stays within)
+                std::vector<glm::vec3> fresh;
+                for (const bool on : {false, true}) {
+                    const HandOn hand(on);
+                    Chain c(mirrored);
+                    for (size_t k = 0; k < 4; ++k) {
+                        ScreenSculpt& pic = c.next(k ? c.pics[k - 1].get() : nullptr, mirrored);
+                        Chain::draw(pic, k, brush, radius, nullptr, 15.0f);
+                        CHECK(pic.handedGrid() == (on && k > 0));
+                        CHECK(pic.gridOff() == 0);
+                    }
+                    const std::vector<glm::vec3> laid = c.lay({0, 1, 2, 3});
+                    if (!on) fresh = laid;
+                    else CHECK(sameBits(laid, fresh));
+                }
+            }
+}
+
+TEST(screen_sculpt_a_grid_is_not_handed_to_another_spacing_or_mirror) {
     const HandOn hand(true);
     for (const int other : {0, 1}) {
         Chain c(true);
         Chain::draw(c.next(nullptr, other == 0), 0, BrushType::Clay, 60.0f, nullptr);
         ScreenSculpt& pic = c.next(c.pics[0].get(), true);
-        Chain::draw(pic, 1, BrushType::Clay, other == 1 ? 61.0f : 60.0f, nullptr);
+        Chain::draw(pic, 1, BrushType::Clay, other == 1 ? 90.0f : 60.0f, nullptr);
         CHECK(pic.handedGrid() == false && pic.gridOff() == 0);
     }
 }

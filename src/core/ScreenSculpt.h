@@ -196,6 +196,7 @@ public:
     // lay() takes the dabs where they stand: what lies outside every one of them now, none of them reaches. False: it finds their places on the mesh, up to kOff aside.
     bool stand() const { return planned(); }
     bool shows(float x, float y) const; // the surface, at this pixel, as the dabs have left it: raised past the outline, or gone where it was carved in
+    // (shows() and unseen() are asked on the main thread only: const as they are, they lay and fill a grid, and nothing guards it.)
     // It was there at this pixel when the picture was drawn, and the dabs have moved it away: what lay behind it, which nobody has seen, may be there now or not. Only the mesh knows.
     bool unseen(float x, float y) const;
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
@@ -698,7 +699,7 @@ private:
     int stepOfGrid() const;
     void layGrid(float r) const;                    // for a brush of r pixels, at the first dab
     // The grid goes on to the stroke after: it has every point as this one's dabs left it, and that one would replay them all to get there. Taken at beginOn(),
-    // kept beside (spare_) and taken into use at the first dab, if it is the grid that dab would lay: same brush size, same mirror. The stroke it came from lays
+    // kept beside (spare_) and taken into use at the first dab, if it is the grid that dab would lay: points as far apart (all a brush's size sets), same mirror. The stroke it came from lays
     // one again if it is ever asked, its own dabs in it (carried_ of them, its brush carriedR_).
     mutable std::shared_ptr<Grid> spare_;
     mutable size_t carried_ = 0;

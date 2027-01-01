@@ -235,7 +235,8 @@ ScreenSculpt::Rect ScreenSculpt::blocksOf(float x0, float y0, float x1, float y1
 
 void ScreenSculpt::layGrid(float r) const {
     if (grid_) return;
-    if (std::shared_ptr<Grid> had = std::move(spare_); had && had->r == r && had->twice == twice_ && (!twice_ || (had->copy.m == copy_.m && had->copy.pivot == copy_.pivot && had->copy.offset == copy_.offset))) {
+    const int step = std::clamp(int(r / trySteps + 0.1f), 1, kMostApart);
+    if (std::shared_ptr<Grid> had = std::move(spare_); had && had->step == step && had->twice == twice_ && (!twice_ || (had->copy.m == copy_.m && had->copy.pivot == copy_.pivot && had->copy.offset == copy_.offset))) {
         grid_ = std::move(had);
         grid_->handed = true;
         grid_->stale.assign(grid_->tiles.size(), 0);
@@ -245,7 +246,7 @@ void ScreenSculpt::layGrid(float r) const {
     grid_ = std::make_shared<Grid>();
     Grid& g = *grid_;
     g.r = r, g.twice = twice_, g.copy = copy_;
-    g.step = std::clamp(int(r / trySteps + 0.1f), 1, kMostApart);
+    g.step = step;
     g.nx = (v_.width + g.step - 1) / g.step, g.ny = (v_.height + g.step - 1) / g.step;
     g.tx = (g.nx + kTile - 1) / kTile;
     g.tiles.resize(size_t(g.tx) * size_t((g.ny + kTile - 1) / kTile));
