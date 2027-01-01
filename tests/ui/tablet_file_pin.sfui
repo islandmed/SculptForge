@@ -1,0 +1,26 @@
+# A control pinned from the File menu stays in My Panel on a tablet, where the menu keeps it inside File > Export (tablet_file_menu.sfui):
+# My Panel looks for it in the whole list, not in a closed sub-menu.
+logical_width 1440
+run ui_look look=classic layout=classic newer_rows=1
+run new_sphere subdivisions=3
+click "Edit##palette.edit"
+click "My Panel...##edit.mypanel"
+hold shift
+click "My Panel/##totray"
+hold none
+click "File##palette.file"
+click "File/##totray"
+wait 0.3
+hold alt
+drag_to "File/Active Part only" "My Panel/##totray" 0 100
+hold none
+wait 0.3
+expect_value my_panel_entries == 1
+click "File/##totray"
+wait 0.3
+expect "Active Part only"
+shot pinned_mouse
+touch_display 2880 1800 200
+wait 0.8
+expect "Active Part only"
+shot pinned_tablet

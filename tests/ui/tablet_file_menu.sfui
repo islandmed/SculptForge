@@ -1,0 +1,80 @@
+# The File menu on a tablet (owner 12-31, iPad 12.9 in: "the file menu needs to be more compact... it's massive"), at an iPad's pixels
+# (CMake: 13 in both ways up, 11 in): rows a true 48 pt apart (they were 48 x the UI scale: 62-72 pt), Import and Export each a sub-menu,
+# the whole menu on screen without scrolling, and every row of the long list still there. Phones: touch_file_menu.sfui; mouse: file_menu_desktop.sfui.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=3
+touch_display 2064 2752 200
+ui_scale auto
+wait 1.0
+shot tablet_start
+touch_tap "File##menu.file"
+wait 0.5
+shot tablet_file
+expect_value dropdown_open == 1
+expect_value clipped_labels == 0
+expect_value "item_h:New Sphere##file.new_sphere" >= 88 # (44 pt at 200 %: Apple's smallest)
+expect_value "item_h:New Sphere##file.new_sphere" <= 104
+expect_value "item_h:Save As..." >= 88
+expect_value "item_h:Export##file.export_menu" >= 88
+expect_value "item_h:Export##file.export_menu" <= 104
+expect "New Plane##file.new_plane"
+expect "New from Starter Mesh"
+expect "Open...##file.open"
+expect "Open Recent"
+expect "Save"
+expect "Save As..."
+expect "Save Visible Parts As..."
+expect "Autosave (min)"
+expect "Import##file.import_menu"
+expect "Export##file.export_menu"
+expect_no_text Export OBJ...
+
+touch_tap "Import##file.import_menu"
+wait 0.4
+expect_value dropdown_open == 1
+expect "Append as Part##file.import"
+expect "Import Forge Notes...##file.import_forge_notes"
+expect "Install Pack...##pack.install"
+expect_value "item_h:Append as Part##file.import" >= 88
+expect_value clipped_labels == 0
+shot tablet_file_import
+
+touch_tap "Export##file.export_menu" # (straight from one to the other)
+wait 0.4
+expect_value dropdown_open == 1
+expect_no_text Install Pack...
+expect_text Export size
+expect "Active Part only"
+expect "Export OBJ...##file.export_obj"
+expect "Export STL...##file.export_stl"
+expect "Export GLB...##file.export_glb"
+expect "Export LOD Chain...##file.export_lods"
+expect "Export USD / USDZ...##file.export_usd"
+expect "Export FBX...##file.export_fbx_plain"
+expect "Export FBX for Unreal...##file.export_fbx"
+expect "Save Splats...##file.save_splats"
+expect "Export Forge Notes...##file.export_forge_notes"
+expect_value "item_h:Export OBJ...##file.export_obj" >= 88
+expect_value clipped_labels == 0
+shot tablet_file_export
+touch_tap "Active Part only" # (a check box: the menu stays)
+wait 0.3
+expect_value dropdown_open == 1
+touch_tap "Active Part only"
+wait 0.3
+android_back # (the sub-menu or the whole menu; a second Back at most)
+wait 0.3
+android_back
+wait 0.3
+expect_value dropdown_open == 0
+
+# The rows still do their work
+touch_tap "File##menu.file"
+wait 0.4
+touch_tap "Export##file.export_menu"
+wait 0.4
+remember dialogs_requested d0
+touch_tap "Export OBJ...##file.export_obj"
+wait 0.5
+expect_value dropdown_open == 0
+expect_value dialogs_requested > $d0
