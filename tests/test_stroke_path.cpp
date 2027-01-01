@@ -348,7 +348,7 @@ TEST(stroke_path_in_parts_has_the_same_dabs) {
     size_t behind = 0;
     for (int kind = 0; kind < 5; ++kind) // level by whole pixels, slanted, curved, a turn at the end, a brush that grows and shrinks on the way
         for (int k = 0; k < 500; ++k, ++strokes) {
-            float spacing = std::max(1.0f, std::round(u(4.0f, 120.0f)) * 0.15f);
+            float spacing = std::max(1.0f, std::round(u(4.0f, k % 4 ? 120.0f : 2000.0f)) * 0.15f); // (up to the most parts a step has)
             float x = std::round(u(200, 900)), y = std::round(u(200, 700)), a = kind ? u(0, 6.28f) : 0.0f, by = u(1, 40);
             if (!kind) by = std::round(by);
             StrokePath whole, fine;
@@ -360,17 +360,19 @@ TEST(stroke_path_in_parts_has_the_same_dabs) {
                 const size_t from = w.size();
                 x += by * std::cos(a), y += by * std::sin(a);
                 if (kind == 4) spacing = u(3.0f, 15.0f);
-                const int parts = std::clamp(int(spacing), 1, 5);
+                const int parts = picturePartsOf(spacing);
                 whole.addSample(x, y, 0.5f, 1.0f, spacing, true, w);
                 fine.addSample(x, y, 0.5f, 1.0f, spacing, true, f, parts);
                 behind += w.size() > from && (w[from].x - x0) * (x - x0) < 0.0f;
             }
             float way = 0.0f;
+            size_t odd = 0; // parts that say otherwise than their shares
             for (const PathDab& d : f)
-                if (way += d.share; way > 0.999f) {
+                if (way += d.share, odd += d.part != !(way > 0.999f); way > 0.999f) {
                     CHECK(way < 1.001f);
                     way = 0.0f, last.push_back(d);
                 }
+            CHECK(odd == 0);
             CHECK(last.size() == w.size());
             for (size_t i = 0; i < std::min(w.size(), last.size()); ++i) CHECK(last[i].x == w[i].x && last[i].y == w[i].y && last[i].pressure == w[i].pressure);
             dabs += w.size();

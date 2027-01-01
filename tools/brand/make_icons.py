@@ -259,23 +259,10 @@ def main():
     write_icns(os.path.join(ROOT, br, "sculptforge.icns"))
     png(icon(512), "packaging", "flatpak", "flatpark", "org.sculptforge.SculptForge", "org.sculptforge.SculptForge.png")
 
-    # The site's favicons (as the app icon) and the press kit's app icon.
-    png(icon(16), "website", "img", "favicon-16.png")
-    png(icon(32), "website", "img", "favicon-32.png")
-    png(icon(64), "website", "img", "favicon-64.png")
-    if STYLE == "outline":  # the site's own cuts of 0.1-0.10 (71cd4f7)
-        png(Image.open(os.path.join(OUTLINE, "site-favicon-64.png")), "website", "img", "favicon-64.png")
-    fav = [icon(n) for n in (48, 32, 16)]
-    fav[0].save(os.path.join(ROOT, "website", "favicon.ico"), format="ICO", sizes=[(i.width, i.height) for i in fav],
-                append_images=fav[1:])
-    square = flat(icon(1024)).resize((180, 180), Image.LANCZOS) if STYLE == "outline" else \
-        sf("cube-mark-square", 180).convert("RGB")
-    png(square, "website", "img", "apple-touch-icon.png")  # iOS rounds it
-    # The iPad app's icon (packaging/ios): one 1024 px square, no transparency (the App Store refuses alpha); iPadOS rounds it.
-    png(flat(icon(1024)), "packaging", "ios", "Assets.xcassets", "AppIcon.appiconset", "icon-1024.png")
-    png(icon(256), "website", "img", "icon-256.png")  # the Discord announcements' avatar
-    if STYLE == "outline":
-        png(Image.open(os.path.join(OUTLINE, "site-icon-256.png")), "website", "img", "icon-256.png")
+    # The site's favicons, apple-touch-icon and icon-256.png are the lion (owner 12-31): tools/brand/lion_icons.py, not written here.
+    # The shop page keeps the cube: website/img/favicon-cube-32.png.
+    png(icon(32), "website", "img", "favicon-cube-32.png")
+    # The iPad app's icon (packaging/ios/Assets.xcassets) is the lion head (owner 12-31): not written here.
     png(icon(1024), "website", "press", "sculptforge-icon-1024.png")  # also Discord Rich Presence's large image
     png(icon(256), "website", "press", "sculptforge-icon-256.png")
     frozen = os.path.join(ROOT, "website", "press", "sculptforge-app-icon-cube-outline-1024.png")

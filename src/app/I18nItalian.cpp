@@ -6522,6 +6522,14 @@ constexpr Entry kItalian[] = {
      "Centro non mascherato"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "Dove si posiziona automaticamente il pivot: Centro non mascherato (il centro di ciò che si muove, predefinito), Centro di massa (dove la superficie è in equilibrio), Centro mascherato (il centro della zona mascherata), Centro del bordo maschera (il centro dell'anello in cui l'area mascherata incontra quella libera). Alt+trascinare o Alt+clic lo posiziona comunque manualmente; Ripristina lo riporta indietro."},
+    {"SculptForge can't open this kind of file.",
+     "SculptForge non può aprire questo tipo di file."},
+    {"This file is empty.",
+     "Questo file è vuoto."},
+    {"This file couldn't be read. If it is in the cloud, download it to this device first.",
+     "Impossibile leggere questo file. Se è nel cloud, scaricalo prima su questo dispositivo."},
+    {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
+     "Questo è il file così come l'hai scelto. La versione che hai salvato in SculptForge è ancora in File > Apri recenti."},
 };
 
 } // namespace
