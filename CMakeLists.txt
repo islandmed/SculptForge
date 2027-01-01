@@ -390,6 +390,10 @@ add_library(sculptforge_core STATIC
   src/io/StlIO.cpp
   src/io/ArExport.cpp
 )
+if(MINGW) # PrefetchVirtualMemory (Windows 8) and M_PI: MSVC offers both by default
+  set_source_files_properties(src/core/FocusDetail.cpp PROPERTIES COMPILE_DEFINITIONS _WIN32_WINNT=0x0A00)
+  set_source_files_properties(src/core/FaceFit.cpp tests/test_head_from_face.cpp PROPERTIES COMPILE_DEFINITIONS _USE_MATH_DEFINES)
+endif()
 # Facial shapes (core/Face.h): the template head with the 52 ARKit shapes, built from ICT-FaceKit (MIT) by
 # tools/face/build_ict_template.py, embedded so the app, the CLI and the tests all have it.
 include(cmake/EmbedFile.cmake)
@@ -1617,9 +1621,13 @@ if(SCULPTFORGE_BUILD_TESTS)
   function(sculptforge_runner out target)
     if(CMAKE_CROSSCOMPILING_EMULATOR)
       list(JOIN CMAKE_CROSSCOMPILING_EMULATOR " " emulator)
-      file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/run-${target}.sh
-           CONTENT "#!/bin/sh\nexec ${emulator} \"$<TARGET_FILE:${target}>\" \"$@\"\n"
-           FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+      get_property(made GLOBAL PROPERTY sculptforge_runner_${target})
+      if(NOT made) # (once per program: CMake refuses to generate the same file twice)
+        set_property(GLOBAL PROPERTY sculptforge_runner_${target} TRUE)
+        file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/run-${target}.sh
+             CONTENT "#!/bin/sh\nexec ${emulator} \"$<TARGET_FILE:${target}>\" \"$@\"\n"
+             FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+      endif()
       set(${out} ${CMAKE_CURRENT_BINARY_DIR}/run-${target}.sh PARENT_SCOPE)
     else()
       set(${out} $<TARGET_FILE:${target}> PARENT_SCOPE)
