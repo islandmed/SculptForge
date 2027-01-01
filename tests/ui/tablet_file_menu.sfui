@@ -57,8 +57,12 @@ expect "Export Forge Notes...##file.export_forge_notes"
 expect_value "item_h:Export OBJ...##file.export_obj" >= 88
 expect_value clipped_labels == 0
 shot tablet_file_export
+expect_value "item_h:Active Part only" >= 88 # (was 27 pt, right on Export OBJ: a tap a little low opened the save dialog)
+remember dialogs_requested box0
 touch_tap "Active Part only" # (a check box: the menu stays)
 wait 0.3
+expect_value dialogs_requested == $box0
+shot tablet_file_active_part
 expect_value dropdown_open == 1
 touch_tap "Active Part only"
 wait 0.3

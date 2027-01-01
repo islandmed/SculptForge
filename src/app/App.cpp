@@ -2036,6 +2036,11 @@ float App::unitsPerPoint() const {
     return density > 0.0f && scale > 0.0f ? scale / density : 1.0f;
 }
 
+float App::shortSidePoints() const {
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    return std::min(view.x, view.y) / std::max(unitsPerPoint(), 0.01f);
+}
+
 // Menu size (owner 12-09, "people should be able to adjust the size of the menus"): the scale the UI is built at times the chosen 70-130 %.
 // A phone (short side under kPhoneShortSide logical px at the base scale) tops out at 110 %.
 bool App::menuSizeIsPhone() const {

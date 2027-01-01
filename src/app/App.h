@@ -501,6 +501,7 @@ private:
     float baseUiScale() const;           // the scale before Menu size: Preferences' choice or Automatic (Config.cpp)
     int menuSizePct() const;             // Menu size now, percent
     float unitsPerPoint() const;         // window units in one point (iPad) or dp (Android): a finger's size whatever the UI scale is
+    float shortSidePoints() const;       // the window's short side in points / dp
     bool menuSizeIsPhone() const;        // a phone class window (short side under shell::kPhoneShortSide logical px at the base scale)
     int menuSizeMax() const;             // its top: 130, a phone's 110
     void setMenuSize(int pct);           // 0 = back to the default; rebuilds the UI live
@@ -4258,7 +4259,7 @@ public:
     // Preferences > Interface > Units (core/Units.h): the unit sizes show in.
     const LengthUnit& lengthUnit() const;
     void drawExportSizeLine(); // File > Import / Export: the size exports write (Palettes.cpp)
-    void drawExportActiveOnly(); // File > Import / Export: "Active Part only" (Palettes.cpp)
+    void drawExportActiveOnly(bool fingerRow = false); // File > Import / Export: "Active Part only" (Palettes.cpp)
     // The Tool panel's Export button: a list of the export formats. The button's action asks for it (exportFormatsRequested_); the Tool panel
     // opens it under the button, so it stays inside a drop-down palette; asked from elsewhere (search, a shortcut), the root draws it at the pointer.
     void drawExportFormats();

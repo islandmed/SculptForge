@@ -1017,9 +1017,20 @@ void App::drawExportFormats() {
 // File > Import / Export > Active Part only (GH #184): OBJ, STL, glTF, LOD chain, USD, FBX and the Unreal export write the
 // active Part alone, shown or not; off (the default): every visible Part, as always. Saved with the preferences.
 // A row after 0.14: Classic keeps its File menu as it was unless asked (Show newer menu rows); once on, it stays reachable.
-void App::drawExportActiveOnly() {
+void App::drawExportActiveOnly(bool fingerRow) {
     if (!newerMenuRows() && !uiPrefs_.exportActivePartOnly) return;
-    ui::Checkbox(tr("Active Part only"), &uiPrefs_.exportActivePartOnly);
+    bool& on = uiPrefs_.exportActivePartOnly;
+    if (fingerRow) { // a row as high as its neighbours, the box at its end: a tap a little low opened Export OBJ's save dialog
+        const ui::TouchRows rows(ui::TouchRows::Pitch(uiScale_));
+        if (ImGui::Selectable(tr("Active Part only"), false, ImGuiSelectableFlags_NoAutoClosePopups)) on = !on;
+        const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+        const float box = ImGui::GetFontSize() * 1.1f, x = hi.x - box - ImGui::GetFontSize() * 0.2f, y = std::round((lo.y + hi.y - box) * 0.5f);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRect(ImVec2(x, y), ImVec2(x + box, y + box), ImGui::GetColorU32(ImGuiCol_TextDisabled), 3.0f * uiScale_, 0, std::max(1.0f, uiScale_));
+        if (on) ImGui::RenderCheckMark(dl, ImVec2(x + box * 0.2f, y + box * 0.2f), ImGui::GetColorU32(ImGuiCol_CheckMark), box * 0.6f);
+    } else {
+        ui::Checkbox(tr("Active Part only"), &on);
+    }
     ui::HelpText("Active Part only", nullptr,
                  "Exports write only the active Part (even if it is hidden), not every visible Part.",
                  "File");
@@ -1035,10 +1046,10 @@ constexpr bool kDesktopExchange = false;
 constexpr bool kDesktopExchange = true;
 #endif
 
-// A tablet (owner 12-31, iPad 12.9: "the file menu needs to be more compact"): rows a true 48 dp apart, and Import and Export each
+// A tablet, 600 points or more on its short side (an 8-inch one too; an iPad's narrow split view is a phone) (owner 12-31, iPad 12.9: "the file menu needs to be more compact"): rows a true 48 dp apart, and Import and Export each
 // folded behind one row, so the whole menu is on screen at once. Every row of the long list is in one of the two. Phones and the mouse: the long list.
 void App::drawPalette_File() {
-    const bool tablet = ui::TouchLayout() && !phoneSizedWindow() && myPanelSection_.empty(); // (My Panel looks for a pinned control here: a folded list would hide it)
+    const bool tablet = ui::TouchLayout() && shortSidePoints() >= 600.0f && myPanelSection_.empty(); // (My Panel looks for a pinned control here: a folded list would hide it)
     const ui::TouchPitch pitch(tablet ? ui::kTouchRowPitch * unitsPerPoint() : 0.0f);
     menuAction(*this, "file.new_sphere");
     menuAction(*this, "file.new_plane");
@@ -1104,7 +1115,7 @@ void App::drawPalette_File() {
         if (fold(2, "Export", "##file.export_menu")) {
             ImGui::Indent(indent);
             drawExportSizeLine();
-            drawExportActiveOnly();
+            drawExportActiveOnly(true);
             exports();
             if (forgeNotes) menuAction(*this, "file.export_forge_notes");
             ImGui::Unindent(indent);
