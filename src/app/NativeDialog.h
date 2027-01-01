@@ -60,6 +60,8 @@ void setSaveNamerTest(std::string folder);
 bool suppressed();           // no native dialog now (see above)
 void setScripted(bool on);   // a UI test script is running (Demo::loadScript)
 void answerNext(std::string path); // the next suppressed dialog answers PATH ("" = cancel)
+void setPickedNote(const char* text); // (a constant text)
+const char* takePickedNote(); // what the person should know about a file just picked (PickedFile.h), once; null = nothing
 int requested();             // suppressed requests so far
 Kind lastKind();
 
