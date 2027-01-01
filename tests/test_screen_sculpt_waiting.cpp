@@ -463,34 +463,42 @@ struct HandOn {
 
 // A stroke takes the grid of the one before instead of replaying every earlier dab: the same points to the bit, on any number of threads, and the same mesh
 // with all the strokes laid after they were drawn (the stroke that gave its grid away is still waiting to be laid).
-TEST(screen_sculpt_a_grid_handed_on_is_a_fresh_one_to_the_bit) {
+// (A test per brush kind and mirror, so no one of them is long: kind 0 Clay, 1 Standard, 2 a rule that reads the normal.)
+namespace {
+void handedOnIsFresh(bool mirrored, int kind) {
     const auto rule = std::make_shared<const Leaning>();
-    for (const bool mirrored : {false, true})
-        for (const int kind : {0, 1, 2}) // Clay, Standard, a rule that reads the normal
-            for (const float radius : {40.0f, 130.0f}) {
-                const BrushType brush = kind == 0 ? BrushType::Clay : BrushType::Standard;
-                std::vector<glm::vec3> fresh;
-                std::vector<std::vector<bool>> freshShown;
-                for (const int threads : {0, 1, 2, 8}) { // 0: none handed on
-                    const HandOn hand(threads != 0);
-                    ThreadPool pool(static_cast<unsigned>(std::max(threads, 1)));
-                    const PoolInstead instead(pool);
-                    Chain c(mirrored);
-                    std::vector<std::vector<bool>> shown;
-                    for (size_t k = 0; k < 4; ++k) {
-                        ScreenSculpt& pic = c.next(k ? c.pics[k - 1].get() : nullptr, mirrored);
-                        Chain::draw(pic, k, brush, radius, kind == 2 ? rule : nullptr);
-                        CHECK(pic.handedGrid() == (k > 0 && threads != 0));
-                        CHECK(pic.gridOff() == 0);
-                        shown.push_back(Chain::shown(pic));
-                    }
-                    for (size_t k = 0; k < 3; ++k) CHECK(Chain::shown(*c.pics[k]) == shown[k]); // (asked again, its grid gone: as before)
-                    const std::vector<glm::vec3> laid = c.lay({0, 1, 2, 3});
-                    if (threads == 0) fresh = laid, freshShown = shown;
-                    else CHECK(sameBits(laid, fresh) && shown == freshShown);
-                }
+    for (const float radius : {40.0f, 130.0f}) {
+        const BrushType brush = kind == 0 ? BrushType::Clay : BrushType::Standard;
+        std::vector<glm::vec3> fresh;
+        std::vector<std::vector<bool>> freshShown;
+        for (const int threads : {0, 1, 2, 8}) { // 0: none handed on
+            const HandOn hand(threads != 0);
+            ThreadPool pool(static_cast<unsigned>(std::max(threads, 1)));
+            const PoolInstead instead(pool);
+            Chain c(mirrored);
+            std::vector<std::vector<bool>> shown;
+            for (size_t k = 0; k < 4; ++k) {
+                ScreenSculpt& pic = c.next(k ? c.pics[k - 1].get() : nullptr, mirrored);
+                Chain::draw(pic, k, brush, radius, kind == 2 ? rule : nullptr);
+                CHECK(pic.handedGrid() == (k > 0 && threads != 0));
+                CHECK(pic.gridOff() == 0);
+                shown.push_back(Chain::shown(pic));
             }
+            for (size_t k = 0; k < 3; ++k) CHECK(Chain::shown(*c.pics[k]) == shown[k]); // (asked again, its grid gone: as before)
+            const std::vector<glm::vec3> laid = c.lay({0, 1, 2, 3});
+            if (threads == 0) fresh = laid, freshShown = shown;
+            else CHECK(sameBits(laid, fresh) && shown == freshShown);
+        }
+    }
 }
+} // namespace
+
+TEST(screen_sculpt_a_grid_handed_on_is_a_fresh_one_to_the_bit_clay) { handedOnIsFresh(false, 0); }
+TEST(screen_sculpt_a_grid_handed_on_is_a_fresh_one_to_the_bit_standard) { handedOnIsFresh(false, 1); }
+TEST(screen_sculpt_a_grid_handed_on_is_a_fresh_one_to_the_bit_rule) { handedOnIsFresh(false, 2); }
+TEST(screen_sculpt_a_grid_handed_on_is_a_fresh_one_to_the_bit_clay_mirrored) { handedOnIsFresh(true, 0); }
+TEST(screen_sculpt_a_grid_handed_on_is_a_fresh_one_to_the_bit_standard_mirrored) { handedOnIsFresh(true, 1); }
+TEST(screen_sculpt_a_grid_handed_on_is_a_fresh_one_to_the_bit_rule_mirrored) { handedOnIsFresh(true, 2); }
 
 // A stroke taken back after it took the grid: the one before is drawn on again, asked about first or not.
 TEST(screen_sculpt_a_stroke_taken_back_leaves_the_one_before_as_it_was) {
