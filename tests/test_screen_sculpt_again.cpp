@@ -1798,3 +1798,80 @@ TEST(screen_sculpt_a_mirrored_stroke_begun_before_its_twins_is_done_again_with_t
     std::printf("  at most %.4f px; not done again %.4f px\n", double(worst), double(today));
     CHECK(today > 0.2f); // (else none of these cases would show a stroke that isn't done again)
 }
+
+namespace {
+// The mesh asked as in the app, until it lets go.
+struct Leaves : PicturePick {
+    using PicturePick::PicturePick;
+    size_t after = ~size_t(0), had = 0;
+    bool holds() const override { return had < after && PicturePick::holds(); }
+    void laid(const ScreenSculpt::OnMesh& dab) override { ++had, PicturePick::laid(dab); }
+};
+} // namespace
+
+// A stroke done again has no picture of the mesh drawn for it: its dabs are those of one that had, to the bit. Where a dab does need one (its points are too few for a
+// plane, or the mesh says no more where the pen is) it is drawn then, and the dabs are the same still.
+TEST(screen_sculpt_a_stroke_done_again_without_a_picture_is_the_one_with_it) {
+    enum Way { Plain, Mirrored, NothingThere, TooFew, LetGo };
+    Symmetry sym;
+    sym.x = true;
+    const SymCopy copy = symmetryCopies(sym)[1];
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    struct AtOnce {
+        ~AtOnce() { ScreenSculpt::kDrawAtOnce = false; }
+    } atOnce;
+    for (const int way : {Plain, Mirrored, NothingThere, TooFew, LetGo})
+        for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease}) {
+            Ball ball(way == TooFew ? 4 : 7);
+            Mesh& m = ball.mesh;
+            if (way == NothingThere) { // (all of it right of the mirror)
+                for (glm::vec3& p : m.positions) p = p * 0.45f + glm::vec3(0.75f, 0.0f, 0.0f);
+                m.recomputeAllNormals();
+            }
+            m.clearDirty();
+            BVH tree;
+            tree.build(m);
+            const bool twice = way == Mirrored || way == NothingThere || way == TooFew;
+            const auto twins = ScreenSculpt::twins(m, copy);
+            const float mid = kSize * 0.5f;
+            const auto dab = [&](int i) {
+                ScreenSculpt::Dab d;
+                d.radius = way == TooFew ? 6.0f + 1.5f * float(i) : 24.0f, d.strength = 0.6f, d.brush = brush;
+                d.x = mid + (way == NothingThere ? 80.0f : 30.0f) + 3.0f * float(i), d.y = mid - 30.0f + 6.0f * float(i);
+                return d;
+            };
+            ScreenSculpt::Press press{64, dab(0), {}, false, {}, {}, {}};
+            if (way == Mirrored || way == NothingThere) press.twins = twins;
+            ScreenSculpt pic, got[2];
+            CHECK(pic.begin(ball.v, ball.cast(m)));
+            pic.roam();
+            if (twice) CHECK(pic.mirror(copy));
+            pic.ground(m, press);
+            for (int i = 0; i < 9; ++i) CHECK(pic.dab(dab(i)));
+            for (const int k : {0, 1}) {
+                ScreenSculpt::kDrawAtOnce = k == 1;
+                const auto picker = std::make_shared<Leaves>(from, m, tree);
+                if (way == LetGo) picker->after = 4;
+                CHECK(pic.again(got[k], m, press, Ball::by(m, tree), picker) == ScreenSculpt::Again::Done);
+            }
+            CHECK(got[1].drew());
+            CHECK(got[0].drew() == (way == TooFew || way == LetGo));
+            CHECK(got[0].scarce() == got[1].scarce());
+            CHECK((got[0].scarce() > 0) == (way == TooFew || way == LetGo)); // (without the mesh there are only the points that go along: one in 64)
+            const auto a = got[0].onMesh(nullptr, nullptr), b = got[1].onMesh(nullptr, nullptr);
+            CHECK(a.size() == 9 && b.size() == 9);
+            float off = 0.0f;
+            size_t other = 0;
+            for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+                const PlaneKernel &p = a[i].kernel, &q = b[i].kernel;
+                off = std::max({off, glm::distance(p.center, q.center) / q.r, std::abs(p.r / q.r - 1.0f), glm::distance(p.areaNormal, q.areaNormal), glm::distance(p.areaCenter, q.areaCenter) / q.r});
+                other += !(p.center == q.center && p.r == q.r && p.areaNormal == q.areaNormal && p.areaCenter == q.areaCenter && p.strokeDir == q.strokeDir && a[i].alone == b[i].alone);
+            }
+            std::printf("  %s %s: %s, %zu of 9 dabs with too few points; %zu dabs not the same to the bit, %.2g at most\n", brushName(brush),
+                        way == Plain ? "plain" : way == Mirrored ? "mirrored" : way == NothingThere ? "mirrored, nothing on the other side" : way == TooFew ? "too few points" : "the mesh lets go",
+                        got[0].drew() ? "drawn for a dab" : "no picture", got[0].scarce(), other, double(off));
+            CHECK(other == 0);
+        }
+}

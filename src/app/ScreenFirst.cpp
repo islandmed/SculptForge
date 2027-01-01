@@ -957,6 +957,9 @@ void App::screenFirstLay(PictureStroke& p) {
     if (p.pic.strokesOn() > 1 || p.pic.doubted() || late) {
         ++pictureSeconds_;
         const bool crosses = p.pic.crosses() || p.pic.doubted() || late;
+        static const bool measure = std::getenv("SF_STROKE_LOG") != nullptr;
+        double took = 0.0;
+        bool drew = false; // (a picture of the mesh, for some dab)
         if (crosses && !keep) {
             pictureAgainRuns_ = AgainRuns::Now;
             // The second time leaves the covered faces out too, asked of the mesh as it is now: by rays, its picture from the mesh covers only its box.
@@ -980,6 +983,8 @@ void App::screenFirstLay(PictureStroke& p) {
             const ScreenSculpt::Again how = anew ? ScreenSculpt::Again::Done
                                                  : p.pic.again(pictureAgain_, doc_.mesh, press, screenFirstCast(p.from.pick.culling),
                                                                std::make_shared<PicturePick>(p.from, doc_.mesh, doc_.bvh, press.weight, press.atReach, press.imageWeight, press.imageAtReach), stopped);
+            took = msSince(t0), drew = (anew ? *anew : pictureAgain_).drew();
+            if (measure && how == ScreenSculpt::Again::Done) (anew ? *anew : pictureAgain_).draw(); // (to be compared with what was shown)
             (anew ? *anew : pictureAgain_).pickWith(nullptr); // (the mesh is about to move)
             if (!anew && pictureAgain_.letGo()) SDL_Log("picture stroke: WRONG: the mesh changed while the stroke was done again on it");
             redone = how == ScreenSculpt::Again::Done;
@@ -989,15 +994,14 @@ void App::screenFirstLay(PictureStroke& p) {
             if (stopped()) return;
         }
         pictureRedone_ += redone;
-        const double ms = msSince(t0);
+        const double ms = took > 0.0 ? took : msSince(t0);
         // (How far from what was shown is only for whoever measures: it lays the whole picture's points anew, and the mesh waits for it.)
-        static const bool measure = std::getenv("SF_STROKE_LOG") != nullptr;
-        std::string far;
+        std::string far = !drew ? "" : p.copy ? ", with a picture of it (mirrored)" : ", with a picture of it";
         if (redone && measure) {
             const ScreenSculpt::Apart by = p.pic.apart(anew ? *anew : pictureAgain_);
             char text[160];
             std::snprintf(text, sizeof text, ": %.2f px of depth from what was shown at most, %zu pixels over 1 px, %zu shown in one only", double(by.most), by.over, by.oneOnly);
-            far = text;
+            far += text;
         }
         SDL_Log("picture stroke: number %d on its picture, %s, in %.1f ms%s (%zu of %zu such strokes so far)", p.pic.strokesOn(),
                 redone ? "done again on the mesh" : keep ? "kept, as set" : crosses ? "kept, nothing found on the mesh" : "kept, it touches nothing the others moved", ms, far.c_str(), pictureRedone_, pictureSeconds_);

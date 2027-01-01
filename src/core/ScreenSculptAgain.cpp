@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <utility>
 
 namespace sf {
 
@@ -72,7 +73,15 @@ ScreenSculpt::Again ScreenSculpt::Anew::begin(ScreenSculpt& to, const std::vecto
     to.v_ = view; // (around() asks its size)
     Rect box = press.brush ? to.around(*press.brush) : Rect{};
     for (const Dab& d : first) box.add(to.around(d));
-    if (first.empty() || !to.begin(view, castDepth(view, box, cast))) return Again::Nothing;
+    if (first.empty()) return Again::Nothing;
+    // With a mesh to ask, all it takes of a picture is where the press lies: one pixel. (None there: beside an outline it looks round, and has the whole one.)
+    const Dab& press1 = press.brush ? *press.brush : first.front();
+    const bool asks = !kDrawAtOnce && picker && roams && grounded && !takes && press1.x >= 0.0f && press1.y >= 0.0f && press1.x < float(view.width) && press1.y < float(view.height);
+    const Rect one = asks ? Rect{int(press1.x), int(press1.y), int(press1.x) + 1, int(press1.y) + 1} : Rect{};
+    const bool spot = asks && to.begin(view, castDepth(view, one, cast));
+    if (!spot && !to.begin(view, castDepth(view, box, cast))) return Again::Nothing;
+    if (spot) to.later_ = cast;
+    to.drew_ = !spot;
     to.cast_ = box, to.picker_ = std::move(picker);
     if (roams) to.roam();
     if (twice && !to.mirror(copy)) return Again::Wrong;
@@ -88,6 +97,22 @@ ScreenSculpt::Again ScreenSculpt::again(ScreenSculpt& to, const Mesh& mesh, cons
         to.dab(d);
     }
     return to.dabs() > 0 ? Again::Done : Again::Nothing;
+}
+
+void ScreenSculpt::draw() {
+    if (!later_) return;
+    const Cast cast = std::exchange(later_, nullptr);
+    drew_ = true;
+    for (const Dab& d : asked_) cast_.add(around(d));
+    ScreenSculpt whole;
+    if (!whole.begin(v_, castDepth(v_, cast_, cast))) return;
+    // (Depths count from the nearest thing shown: from here on this picture's, as if it had been there from the start. The dabs so far lie in the mesh's space.)
+    d0_ = whole.d0_, z0_ = std::move(whole.z0_), z_ = z0_;
+    for (Laid& l : laid_) l.at = toPicture(l.mesh.kernel.center).z;
+    if (ground_) ground_->seen = z0_;
+    if (laid_.empty()) return;
+    layGrid(laid_.front().r);
+    for (const Laid& l : laid_) moveGrid(l.mesh);
 }
 
 std::vector<float> ScreenSculpt::surfaceIn(const Rect& box) const {

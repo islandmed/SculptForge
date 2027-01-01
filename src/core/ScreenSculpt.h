@@ -419,7 +419,7 @@ public:
     size_t atEdges() const { return atEdges_; } // how many dabs, shown ones too, asked it
     double atEdgeMs() const { return atEdgeMs_; }     // ... what looking took in all, and at most for one
     double atEdgeMost() const { return atEdgeMost_; }
-    void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker), asking_ = {}; } // after begin(); null: what it borrows is another's from here on
+    void pickWith(std::shared_ptr<Picker> picker) { if (!(picker_ = std::move(picker))) later_ = nullptr; asking_ = {}; } // after begin(); null: what it borrows is another's from here on
 
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
     // of the brush beside it. Once those strokes are on the mesh it is done again, all of it, as from a new picture (ScreenSculptAgain.cpp).
@@ -468,6 +468,11 @@ public:
         Again begin(ScreenSculpt& to, const std::vector<Dab>& first, const Mesh& mesh, const Press& press, const Cast& cast, std::shared_ptr<Picker> picker) const;
     };
     Anew anew() const { return {v_, roams_, ground_ != nullptr || doubted_, bool(takes_), twice_, copy_}; }
+    // A stroke done again asks the mesh for its places and planes, and has no picture drawn for it until something does need one: a dab with too few points for its
+    // plane, or none that the mesh says where it is. drew(): that came (or the press itself needed it). draw(): now, for whoever wants to look at it; before the mesh moves.
+    bool drew() const { return drew_; }
+    static inline bool kDrawAtOnce = false; // tests: the whole picture before the first dab
+    void draw();
     size_t askedFor() const { return asked_.size(); } // whole dabs so far, those that found nothing too
     std::vector<Dab> askedFrom(size_t from) const { return {asked_.begin() + std::ptrdiff_t(std::min(from, asked_.size())), asked_.end()}; }
     static std::vector<float> castDepth(const View& v, const Rect& box, const Cast& cast); // the view's depth buffer within `box`, elsewhere nothing
@@ -672,7 +677,9 @@ private:
     std::vector<Dab> asked_; // the whole ones as they were asked for, those that found nothing too
     std::vector<glm::vec4> others_; // what the dabs of the strokes before on this picture reach, in the mesh's space
     Rect around(const Dab& d) const;
-    Rect cast_; // again(): all of the view it asked the mesh about
+    Rect cast_; // again(): all of the view it asked the mesh about, or would
+    Cast later_; // ... not yet: how to (Anew::begin)
+    bool drew_ = false;
     std::vector<float> surfaceIn(const Rect& box) const; // the depths shown there, row by row
     PickSmoother steady_;    // fed once by each whole dab
     void unshow(); // the share of the next dab off the picture again
