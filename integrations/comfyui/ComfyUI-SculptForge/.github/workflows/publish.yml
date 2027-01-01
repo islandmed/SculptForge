@@ -1,13 +1,10 @@
 name: Publish to the Comfy Registry
 
-# Runs in the islandmed/ComfyUI-SculptForge mirror when pyproject.toml changes (bump `version` to release).
-# Needs the repository secret REGISTRY_ACCESS_TOKEN: an API key for publisher "islandmed" from
-# https://registry.comfy.org (Settings > API keys).
+# Started by hand (Actions > Publish to the Comfy Registry > Run workflow) in islandmed/ComfyUI-SculptForge, after
+# `version` in pyproject.toml was raised. Needs the repository secret REGISTRY_ACCESS_TOKEN: an API key of the
+# publisher in [tool.comfy] PublisherId, from https://registry.comfy.org
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [pyproject.toml]
 
 permissions:
   contents: read
@@ -18,6 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Comfy-Org/publish-node-action@v1
+      - uses: Comfy-Org/publish-node-action@7578cdb0c1410f2515e6f9b1443c6859cab94f05 # 1.0.1
         with:
           personal_access_token: ${{ secrets.REGISTRY_ACCESS_TOKEN }}

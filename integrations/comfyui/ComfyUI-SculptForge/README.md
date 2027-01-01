@@ -1,8 +1,15 @@
 # ComfyUI-SculptForge
 
-[SculptForge](https://github.com/islandmed/SculptForge) nodes for [ComfyUI](https://github.com/comfyanonymous/ComfyUI):
-turn the meshes your graphs generate (Hunyuan3D, TRELLIS, or a quick sketch inflate) into **sculpt-ready**,
-**game-ready** and **VFX-ready** assets without leaving ComfyUI.
+3D mesh nodes for [ComfyUI](https://github.com/comfyanonymous/ComfyUI): remesh, decimate, LOD chains and export to
+GLB, FBX, USD, OBJ, STL and PLY.
+
+![A flat picture of a teddy, the inflated mesh, the even voxel remesh, and two lighter LODs](docs/teddy-steps.jpg)
+
+*Made with these nodes from [`examples/teddy.png`](examples/teddy.png), on the CPU.*
+
+A generated mesh (Hunyuan3D, TRELLIS, or a quick sketch inflate) is a rough start. These nodes give it an even surface
+you can work on, and *Open in SculptForge* hands it to [SculptForge](https://github.com/islandmed/SculptForge), where
+you sculpt the real thing by hand.
 
 - **Voxel Remesh** rebuilds noisy, broken or self-intersecting AI meshes as one clean, watertight
   sculpting surface.
@@ -45,8 +52,8 @@ python main.py
 
 ### 2. Install the nodes
 
-**ComfyUI-Manager:** open *Custom Nodes Manager*, choose *Install via Git URL* and paste
-`https://github.com/islandmed/ComfyUI-SculptForge`.
+**ComfyUI-Manager:** open *Custom Nodes Manager*, search for *SculptForge* and press *Install*. If it isn't in your
+list yet, choose *Install via Git URL* and paste `https://github.com/islandmed/ComfyUI-SculptForge`.
 
 **Manually:** clone it into `ComfyUI/custom_nodes`:
 
