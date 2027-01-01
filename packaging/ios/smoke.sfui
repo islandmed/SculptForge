@@ -38,6 +38,30 @@ click "Linear##tablet_curve"
 wait 0.2
 expect_value tablet_curve_gamma == 1
 shot 07-tablet-linear
+# The compact File menu (tests/ui/tablet_file_menu.sfui) on the real screen: rows 48 points high (two pixels to a point), Export unfolds in it.
+key escape
+run ui_look look=classic layout=sculptforge
+wait 0.5
+touch_tap "File##menu.file"
+wait 0.5
+expect_value dropdown_open == 1
+expect_value "item_h:Save As..." >= 88
+expect_value "item_h:Save As..." <= 104
+expect "Import##file.import_menu"
+shot 09-file-menu
+touch_tap "Export##file.export_menu"
+wait 0.5
+expect_value "item_h:Export OBJ...##file.export_obj" >= 88
+expect_value "item_h:Active Part only" >= 88
+shot 10-file-menu-export
+touch_tap "Export##file.export_menu"
+wait 0.3
+expect_no_text Export OBJ...
+android_back
+wait 0.3
+expect_value dropdown_open == 0
+run ui_look look=classic layout=classic
+wait 0.5
 # The Pencil without hover: a colour tapped on the left shelf, then one press on the model, its motion and touch in one frame. It paints.
 key escape
 wait 0.2
