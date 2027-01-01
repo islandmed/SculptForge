@@ -75,7 +75,7 @@ public:
     size_t builtinLooksRequested() const { return builtinLooks_.size(); } // (of those, the built-in brushes' own)
     int regenerated() const { return regenerated_; }
     bool busy() const;                     // work queued or running (UI tests: wait_idle)
-    std::string workLeft() const;          // "3 waiting, 4 being made, 1 to draw" (UI tests: a wait_idle that failed)
+    std::string workLeft() const;          // what waits, is being made (which, since when) and was made, the slowest (UI tests: a wait_idle that failed)
     size_t runningThreads() const;         // (UI tests) threads of ours still working; none starts before the next pump()
     void clear();                          // frees every texture (needs the GL context)
 
@@ -90,6 +90,7 @@ private:
         std::string label;                 // for SCULPTFORGE_THUMBNAIL_CACHE debugging
         bool vertexpaint = false;
         bool store = true; // write to the disk cache
+        double seconds = 0.0; // making it took, on its thread
     };
     using Producer = std::function<Result()>;
     enum class State { Queued, Running, Rendering, Ready, Failed };
@@ -102,7 +103,7 @@ private:
     std::string recipeKey(const BrushRecipe& recipe, const BrushToolSettings* look);
     std::string lookKey(const BrushToolSettings* look); // "" without an alpha: what the thumbnail depends on besides the brush
     void forgetKey(const std::string& key);
-    ImTextureID request(const std::string& key, Producer produce, bool diskCache);
+    ImTextureID request(const std::string& key, std::string what, Producer produce, bool diskCache); // what: its name in workLeft
     void upload(const std::string& key, const Image& image);
     void evict();
 
@@ -110,14 +111,22 @@ private:
     std::unordered_set<std::string> builtinLooks_;
     int regenerated_ = 0;
     std::unordered_map<std::string, Entry> entries_;
-    std::deque<std::pair<std::string, Producer>> queue_; // newest frame first: what is on screen now, top to bottom
+    struct Wanted {
+        std::string key, what;
+        Producer produce;
+    };
+    std::deque<Wanted> queue_; // newest frame first: what is on screen now, top to bottom
     int queueFrame_ = -1;
     size_t queueAt_ = 0; // where this frame's next request goes
     struct Job {
-        std::string key;
+        std::string key, what;
+        uint64_t since = 0; // SDL_GetTicksNS
         std::future<Result> result;
     };
     std::vector<Job> jobs_;
+    size_t made_ = 0; // jobs done since the start, and the slowest of them (workLeft)
+    double slowest_ = 0.0;
+    std::string slowestWhat_;
     std::deque<std::pair<std::string, Result>> renders_;
     std::vector<std::future<void>> writes_;
     std::string cacheDir_;
