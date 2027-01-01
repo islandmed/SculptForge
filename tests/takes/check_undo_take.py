@@ -34,6 +34,8 @@ def play(name, broken, more=None):
     os.makedirs(user)
     env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1", SF_SCREEN_FIRST_VERTICES="1000",
                SF_PICTURE_SOFTWARE="1", SF_PICTURE_LAY_DELAY_MS=str(HOLD_MS), SF_UNDO_FRAMES="1", SF_UNDO_BROKEN=str(broken), SF_STROKE_LOG="1", **(more or {}))
+    if not broken: # a red round leaves what was shown at the worst and the last frame beside the log
+        env["SF_UNDO_SHOTS"] = os.path.join(out, "round")
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, "undo_frames.sfui"), "--size", "1280x720", "--benchmark-out", os.path.join(out, "take.csv"),
                           "--benchmark-no-video", "--log-dir", out], cwd=out, env=env, capture_output=True, text=True, timeout=300)
     text = run.stdout + run.stderr

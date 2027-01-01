@@ -995,8 +995,9 @@ void App::screenFirstLay(PictureStroke& p) {
         std::string far;
         if (redone && measure) {
             const ScreenSculpt::Apart by = p.pic.apart(anew ? *anew : pictureAgain_);
-            char text[160];
-            std::snprintf(text, sizeof text, ": %.2f px of depth from what was shown at most, %zu pixels over 1 px, %zu shown in one only", double(by.most), by.over, by.oneOnly);
+            char text[200];
+            std::snprintf(text, sizeof text, ": %.2f px of depth from what was shown at most (at %d|%d), %zu pixels over 1 px (%d..%d|%d..%d), %zu shown in one only", double(by.most), by.x, by.y, by.over, by.x0,
+                          by.x1, by.y0, by.y1, by.oneOnly);
             far = text;
         }
         SDL_Log("picture stroke: number %d on its picture, %s, in %.1f ms%s (%zu of %zu such strokes so far)", p.pic.strokesOn(),
@@ -1317,6 +1318,22 @@ double App::undoFramesOver() {
         worst = std::max(worst, n);
     }
     const size_t gone = u.now.view == last.view ? off(u.now, before) : 0;
+    if (const char* to = std::getenv("SF_UNDO_SHOTS"); to && *to && worst > 0) { // (tests: what was shown at the worst, and the last one)
+        const auto save = [&](const UndoFrames::Frame& f, const char* what) {
+            Image img;
+            img.width = u.w, img.height = u.h;
+            const size_t row = size_t(u.w) * 4;
+            for (int y = u.h - 1; y >= 0; --y) img.rgba.insert(img.rgba.end(), f.rgba.begin() + ptrdiff_t(size_t(y) * row), f.rgba.begin() + ptrdiff_t(size_t(y + 1) * row));
+            std::string error;
+            img.savePng(std::string(to) + "-" + std::to_string(u.round) + what, error);
+        };
+        int unused = 0;
+        for (const UndoFrames::Frame& f : u.frames)
+            if (f.view == last.view && f.rgba.size() == last.rgba.size() && off(f, unused) == worst) {
+                save(f, "-shown.png"), save(last, "-landed.png");
+                break;
+            }
+    }
     SDL_Log("undo frames %d: %zu drawn, %zu compared with the last, %zu of them while strokes waited: %zu pixels over 8 at the worst, %d the most; the frame before the undo %zu pixels, %d", u.round, drawn,
             compared, waiting, worst, most, gone, before);
     return double(worst);

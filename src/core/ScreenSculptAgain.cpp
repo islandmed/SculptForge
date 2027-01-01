@@ -126,7 +126,11 @@ ScreenSculpt::Apart ScreenSculpt::apart(const ScreenSculpt& o) const {
             continue;
         }
         const float off = std::abs(here[i] - there[i] - shift);
-        sum.most = std::max(sum.most, off), sum.over += off > 1.0f;
+        const int x = box.x0 + int(i % size_t(box.x1 - box.x0)), y = box.y0 + int(i / size_t(box.x1 - box.x0));
+        if (off > sum.most) sum.most = off, sum.x = x, sum.y = y;
+        if (off <= 1.0f) continue;
+        if (!sum.over++) sum.x0 = sum.x1 = x, sum.y0 = sum.y1 = y;
+        sum.x0 = std::min(sum.x0, x), sum.x1 = std::max(sum.x1, x), sum.y0 = std::min(sum.y0, y), sum.y1 = std::max(sum.y1, y);
     }
     return sum;
 }

@@ -474,6 +474,7 @@ public:
     struct Apart {
         float most = 0.0f; // in depth, in pixels
         size_t over = 0, oneOnly = 0, pixels = 0; // pixels more than one apart; that show the surface in one only; that show it at all
+        int x = -1, y = -1, x0 = 0, x1 = -1, y0 = 0, y1 = -1; // where the most is; the box of those more than one apart
     };
     Apart apart(const ScreenSculpt& o) const; // two pictures of one view, as they are now; of one that again() has made, the part it looked at
 
