@@ -1216,12 +1216,24 @@ void wakeMainLoop() {
     SDL_PushEvent(&e);
 }
 
-bool App::backgroundBusy(bool thumbnails) const {
+bool App::backgroundBusy(bool thumbnails, std::vector<const char*>* names) const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
-    return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
-           running(pendingComfyCheck_) || galleryBusy() || (thumbnails && thumbs_.busy()) || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
-           bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || renderBridgeBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
-           renderer_.environmentPending() || meshMapsBusy();
+    bool any = false;
+    // True ends the search at the first job that runs; when the names are asked for, all are looked at.
+    auto found = [&](bool busy, const char* name) {
+        if (!busy && !(busyHeld_ && std::strcmp(busyHeld_, name) == 0)) return false;
+        any = true;
+        if (names) names->push_back(name);
+        return !names;
+    };
+    return found(running(pendingBrush_), "AI brush") || found(running(localProbe_), "local AI check") || found(running(pendingGenerator_), "AI generator") ||
+           found(running(pendingBase_), "AI base mesh") || found(running(pendingModels_), "AI model list") || found(running(pendingUnreal_), "send to Unreal") ||
+           found(running(pendingComfyCheck_), "ComfyUI check") || found(galleryBusy(), "brush gallery") || (thumbnails && found(thumbs_.busy(), "thumbnails")) ||
+           found(libraryScanner_.busy(), "library scan") || found(bool(autoUv_), "Auto UV") || found(bool(generateCommand_), "generate command") ||
+           found(bool(booleanMake_), "Boolean") || found(bakeBusy(), "bake") || found(bool(qremesh_), "QRemesh") || found(bool(voxelRemesh_), "remesh") ||
+           found(bool(updateJob_), "update") || found(splatTrainBusy(), "splat training") || found(stillRenderBusy(), "still render") ||
+           found(renderBridgeBusy(), "render bridge") || found(sculptableBusy(), "make sculptable") || found(phoneBusy(), "phone export") ||
+           found(uvEditorBusy(), "UV editor") || found(renderer_.environmentPending(), "environment") || found(meshMapsBusy(), "mesh maps") || any;
 }
 
 void App::redrawIn(double seconds) {
@@ -4126,7 +4138,7 @@ void App::notePressDab() {
     pressAt_ = 0, pictureWaited_ = nullptr;
 }
 
-int App::pictureParts(float spacing) const { return strokeType_ == StrokeType::Spray ? 1 : std::clamp(int(spacing), 1, 5); } // (none under a pixel)
+int App::pictureParts(float spacing) const { return strokeType_ == StrokeType::Spray ? 1 : picturePartsOf(spacing); }
 
 void App::cutWaitingSamples() {
     strokeScratch_.clear();
@@ -4159,9 +4171,11 @@ void App::drainStrokeDabs(double budgetSeconds) {
         int placed = 0;
         const Camera now = camera_; // (the pen up: the dabs still waiting are on the view it was drawn on, whatever it has been turned to since)
         if (pictureLiftWaits_) camera_ = screenFirstCamera_;
+        size_t folded = 0;
         do
-            dabAt(dabQueue_.pop()), ++placed;
+            dabAt(dabQueue_.popFolded(folded)), ++placed;
         while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
+        dabsRun_.fetch_add(folded, std::memory_order_relaxed); // (folded into the ones run: accounted for)
         camera_ = now;
         pictureDrainWorstDabs_ = std::max(pictureDrainWorstDabs_, placed);
         pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
