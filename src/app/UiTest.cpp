@@ -3262,6 +3262,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "pen_axes_after_motion") return app_.penDiag_.axesAfterMotion ? 1.0 : 0.0;
     if (name == "stroking") return app_.drag_ == App::Drag::Stroke ? 1.0 : 0.0;
     if (name == "tablet_mouse_mode") return app_.uiPrefs_.tablet.mouseMode ? 1.0 : 0.0;
+    if (name == "tablet_curve_gamma") return double(app_.uiPrefs_.tablet.curve.gamma); // 1 Linear, 0.55 Soft
     if (name == "tablet_view_speed") return double(app_.uiPrefs_.tablet.viewSpeed);
     if (name == "perf_trace") return perftrace::on() ? 1.0 : 0.0; // Help > Record a performance trace
     if (name == "perf_trace_long_frames" || name == "perf_trace_strokes" || name == "perf_trace_commands") {

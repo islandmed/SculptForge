@@ -1220,7 +1220,8 @@ also have a **Pressure curve** setting that makes them respond to a light or a f
 
 - a pressure meter and a draw-test area, to see what the tablet reports at a light touch and a full press;
 - a pressure curve for all brushes (Soft, Linear or Firm, or set **Curve**, **Minimum**, **Maximum**, **Threshold**
-  and **Full pressure at** yourself), applied before each brush's own curve;
+  and **Full pressure at** yourself), applied before each brush's own curve. On the iPad it starts with **Soft**, as an
+  ordinary press of the Apple Pencil is only a small part of the force it can measure; everywhere else with **Linear**;
 - the eraser end (default **Invert**, like holding <kbd>Alt</kbd>) and the side buttons (default:
   lower button right-click to rotate the view, upper button **Invert**, third button **Pan view**). A side button
   can open a [radial menu](#radial-menus) instead (Edit > Preferences > Input > Radial Menus).
