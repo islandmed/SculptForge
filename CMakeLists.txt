@@ -2184,6 +2184,8 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                        --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/texture_16k_frames_${size})
       set_tests_properties(texture_16k_frames_${size} PROPERTIES LABELS "ui;bench;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
     endforeach()
+    # Skipped, not failed, only where the app itself refuses 16K for the card memory it reads (WSL: 2 GB); any other refusal stays red.
+    set_tests_properties(texture_16k_frames_16k PROPERTIES SKIP_REGULAR_EXPRESSION "16K textures need about [0-9.]+ GB of video memory .this computer.s budget is")
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/parts_eye_multi(_2x|_scaled)?\\.sfui$") # (dragged by pixels: only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/engine_(after_crash|crash_start)\\.sfui$") # (any model counts as heavy there, below)
