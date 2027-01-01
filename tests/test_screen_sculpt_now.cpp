@@ -359,7 +359,10 @@ TEST(sparse_points_of_a_heavy_mesh_are_the_smallest_of_each_kind) { // (more of 
     std::set<uint32_t> once(made->who.begin(), made->who.end());
     CHECK(once.size() == made->who.size());
     std::vector<size_t> wants;
-    for (const SparsePoints::Kind& kind : made->kinds) CHECK(kind.found == all[kind.wide]), wants.push_back(std::min(kind.found, SparsePoints::kEach));
+    for (const SparsePoints::Kind& kind : made->kinds) {
+        CHECK(kind.found == all[kind.wide]);
+        wants.push_back(std::min(kind.found, SparsePoints::kEach));
+    }
     const std::vector<size_t> gets = SparsePoints::shared(wants, SparsePoints::kAll);
     for (size_t k = 0; k < gets.size(); ++k) CHECK(made->kinds[k].to - made->kinds[k].from == gets[k]);
 }
