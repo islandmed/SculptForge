@@ -691,7 +691,7 @@ void registerPolyDissolveOp(PolyOpRegistry& reg) {
                      "a whole edge loop merges the strip it ran through. Points left with only two edges go too, so a quad "
                      "mesh stays quads. Borders, UV seams and edges that would leave a hole are left alone and counted. One "
                      "undo step; the merged faces stay selected.";
-    op.credit = "@_wacom (rows 400, 401)";
+    op.credit = "a member (rows 400, 401)";
     op.needs = PolyElement::Edges;
     op.params = {{"cleanup", "Remove leftover points", 0.0, 1.0, 1.0,
                   "Also remove the points the dissolve leaves with only two edges (the straight-through points of a loop). Off: "
