@@ -296,6 +296,12 @@ ScreenSculpt::Weight App::screenFirstAsks(const std::shared_ptr<const CoveredShe
     return ScreenSculpt::askedOnce([c = covered](uint32_t v) { return (*c)(v) ? PictureWeights::kCovered : 1.0f; }, doc_.mesh.vertexCount());
 }
 
+// At every press: what it has for an edge. (Those begun on others' picture have what the first had.)
+static void saySparse(const MeshNow* now) {
+    if (now && now->sparse) SDL_Log("picture stroke: the press knows the model's coarse surfaces, %zu points", now->sparse->who.size());
+    else SDL_Log("picture stroke: the press does NOT know the model's coarse surfaces: %s", now ? "not found yet, at an edge it goes by the points that came along" : "it has no reader of the mesh");
+}
+
 // The points of the mesh that go along with the strokes on this picture: about a million, and as many again round a brush too small for those.
 void App::screenFirstGround() {
     const Uint64 t0 = SDL_GetTicksNS();
@@ -312,7 +318,7 @@ void App::screenFirstGround() {
     picture_->points = std::make_shared<PicturePoints>();
     picture_->now = std::make_shared<MeshNow>(doc_.mesh, dabSettings().backfaceCulling, screenFirstWeight());
     if (pictureSparse_ && quiet && pictureSparse_->of(doc_.mesh)) picture_->now->sparse = pictureSparse_->made();
-    if (quiet && !picture_->now->sparse) SDL_Log("picture stroke: the coarse surfaces were not found yet; at an edge it goes by the points that came along");
+    saySparse(picture_->now.get());
     const bool known = doc_.sculptor.shellsKnown(doc_.mesh);
     const Uint64 t1 = SDL_GetTicksNS();
     const std::shared_ptr<const Shells> shells = doc_.sculptor.pressShells(doc_.mesh);
@@ -1853,6 +1859,7 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
         asyncStroke_ = false;
         pictureSpare_ = std::move(pictureRest_);
     }
+    saySparse(picture_->now.get());
     if (!screenFirstStampPress(x, y)) firstDab(x, y);
     SDL_Log("picture stroke: the next one%s, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", !anew ? "" : goesOn ? ", on the turned drawing with the points of the one before" : ", on the turned drawing", msSince(lift), msSince(t0), pictureStrokes_.size());
     return true;
