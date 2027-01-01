@@ -11,6 +11,7 @@
 # as soon as anything it shows has changed; ui_picture_stroke_ahead_changes_seen ("blind"): the control of that, which must see an old one.
 #   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_behind | outline_seen | undone | undone_mirror | second_try | second_try_lift | second_try_seen | ahead | changes | blind]
 import glob, os, shutil, struct, subprocess, sys, time, zlib
+from concurrent.futures import ThreadPoolExecutor
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
 part = sys.argv[4] if len(sys.argv) > 4 else "quick"
@@ -419,13 +420,15 @@ def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
     press = [word(places["press"][0], 0.3)]
     lines += first + ["wait 0.6"] + carve + ([] if catching else ["wait 0.6"]) + press
     lines += [f"drag_path 0.47 {0.55 + 0.02 * i:.2f} 0.50 {0.56 + 0.02 * i:.2f} view S=0.1" for i in range(more)] + done
-    if not catching:  # the same strokes, each waited for
-        lines += export("quick") + begin
-        for one in first:
-            lines += [one] + done
-        lines += carve + done + export("carved") + press + done + export("waited")
     script = os.path.join(root, name + ".sfui")
-    open(script, "w").write("\n".join(lines) + "\n")
+    open(script, "w").write("\n".join(lines + ([] if catching else export("quick"))) + "\n")
+    if not catching:  # the same strokes, each waited for: a play of its own beside it, and no lay in it is held up (seven times four seconds for nothing)
+        twin, _, _, _, _ = scene(True)
+        for one in first:
+            twin += [one] + done
+        twin += carve + done + export("carved") + press + done + export("waited")
+        open(script[:-5] + "-waited.sfui", "w").write("\n".join(twin) + "\n")
+        beside = ThreadPoolExecutor(1).submit(play, name + "-waited", script[:-5] + "-waited", size="1000x640", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0")
     # (catching: every dab takes its time, so that the carving stroke still has some to place when the press comes, however fast the machine is)
     slow = {"SF_DAB_DELAY_MS": "40"} if catching else {}
     log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="4000", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0", **slow)
@@ -434,7 +437,7 @@ def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
     else:
         at_once(name, log, before + 1)
     if not catching:
-        as_waited(name, log, out, before, more)
+        as_waited(name, log, out, before, more, *beside.result())
 
 
 def at_once(name, log, strokes):
@@ -447,15 +450,15 @@ def at_once(name, log, strokes):
     want(name, log, "being laid: carved away there", 0)
 
 
-def as_waited(name, log, out, before, more):
+def as_waited(name, log, out, before, more, waited_log, waited_out):
     """The stroke in the strip is the one that waited for each stroke before it. The carving stroke must have its dabs in both, or the two lie on other ground."""
-    dabs = [int(line.split("picture stroke: ")[1].split()[0]) for line in log.splitlines() if "picture stroke: " in line and " dabs (" in line]
-    quick, waited = dabs[:before + 2 + more], dabs[before + 2 + more:]
+    dabs = lambda text: [int(line.split("picture stroke: ")[1].split()[0]) for line in text.splitlines() if "picture stroke: " in line and " dabs (" in line]
+    quick, waited = dabs(log), dabs(waited_log)
     print(f"{name}: dabs of each stroke {quick}, waited for {waited}")
-    if len(waited) != before + 2 or quick[:before + 2] != waited:
+    if len(quick) != before + 2 + more or len(waited) != before + 2 or quick[:before + 2] != waited:
         fails.append(f"{name}: the strokes waited for have other dabs")
         return
-    ply = [os.path.join(out, n + ".ply") for n in ("quick", "carved", "waited")]
+    ply = [os.path.join(out, "quick.ply")] + [os.path.join(waited_out, n + ".ply") for n in ("carved", "waited")]
     if not all(os.path.exists(p) for p in ply):
         fails.append(f"{name}: an export is missing")
         return
