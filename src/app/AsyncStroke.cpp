@@ -545,6 +545,7 @@ void App::replayHeldPointer() {
                 }
         pressed.reset();
     };
+    std::optional<std::pair<bool, bool>> moving; // (the view as it moves now, where one was drawn for a press)
     for (HeldPointer& h : held) {
         applyHeld(h);
         if (h.brush && !brushIs(*h.brush)) {
@@ -565,6 +566,10 @@ void App::replayHeldPointer() {
         if (view) replayCanvas_.reset();
         else replayCanvas_ = h.drawn.canvas;
         heldHandle_ = h.handle;
+        if (h.kind == HeldPointer::Down && h.button == SDL_BUTTON_LEFT && !view && !moving) {
+            const std::pair<bool, bool> now{perf_.movingNow, perf_.proxyNow};
+            if (drawHeldView()) moving = now;
+        }
         if (h.kind == HeldPointer::Down) onMouseDown(h.x, h.y, h.button);
         else if (h.kind == HeldPointer::Move) onMouseMove(h.x, h.y, h.dx, h.dy, h.fromPen);
         else {
@@ -582,6 +587,7 @@ void App::replayHeldPointer() {
     switchBack(); // (still pressed: the stroke is under way, its moves need no mode)
     dabQueue_.keep(false);
     replayingHeld_ = false;
+    if (moving) std::tie(perf_.movingNow, perf_.proxyNow) = *moving;
     applyHeld(live);
     if (picked && drag_ == Drag::Stroke) { // (still pressed: the stroke goes on with its own brush, syncBrushSettings brings the picked one after it)
         camera_ = live.drawn.camera;

@@ -864,6 +864,9 @@ private:
     PictureFrame pictureFrame_ = PictureFrame::No;
     bool pressAskedFrame_ = false; // the press in hand, or the first of those held, has asked for its whole frame
     bool pressMayAskFrame();
+    bool drawHeldView(); // for a held press about to be replayed in a view that is no longer shown
+    glm::ivec3 sceneDrawn_{0}; // the last drawSceneViews: width, height, samples
+    int heldViewsDrawn_ = 0;   // (tests: held presses whose view was drawn once more)
     bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
     // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
     // back, 4 "back", 5 "moving", the mesh about to move, and 6 "starts", before any of it, until it is gone from there; and the one it is waiting in)

@@ -267,7 +267,10 @@ bool App::screenFirstReady(bool last) {
     }
     const bool processors = screenFirstProcessors() && !processorMay(), never = renderer_.pictureFailed() || processors; // (never: nothing to wait for)
     if (!small && !last && !never && ++screenFirstWaits_ < 5 + late) return false;
-    SDL_Log("picture stroke: %s, the mesh takes this stroke%s", small ? "a small brush on a Micro level" : "no picture to paint on", processors && !small ? " (it would go by the processor)" : "");
+    const char* why = processors ? "it would go by the processor" : never ? "this card makes none" : doc_.mesh.topologyDirty ? "the card hasn't the mesh yet" : doc_.mesh.facesDirty ? "the card hasn't the face groups yet"
+                      : doc_.mesh.dirtyBegin < doc_.mesh.dirtyEnd ? "the card hasn't the last changes yet" : perf_.proxyNow ? "the light model is shown" : *renderer_.holdPictureWhy() ? renderer_.holdPictureWhy() : "the card can't move it";
+    if (small) SDL_Log("picture stroke: a small brush on a Micro level, the mesh takes this stroke");
+    else SDL_Log("picture stroke: no picture to paint on, the mesh takes this stroke (%s)", why);
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
     picture_.reset();
@@ -1545,7 +1548,10 @@ std::shared_ptr<App::PictureStroke> App::screenFirstTurned() {
     if (!all.empty() && !renderer_.showsWaiting(doc_.meshKey(doc_.activePart))) return frame("the last frame left those strokes out");
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
-    if (!screenFirstHold(v, true, false)) return frame("no picture of the turned view"); // (not one taken at rest: that has none of those strokes, and to tell it the mesh is asked)
+    if (!screenFirstHold(v, true, false)) { // (not one taken at rest: that has none of those strokes, and to tell it the mesh is asked)
+        SDL_Log("press: no picture of the turned view: %s", renderer_.holdPictureWhy());
+        return frame("no picture of the turned view");
+    }
     const double read = msSince(t0);
     std::shared_ptr<PictureStroke> p = newPictureStroke();
     p->ahead = 0; // (it begins on this drawing)
@@ -1857,6 +1863,34 @@ bool App::screenFirstPressNow(float x, float y, Uint8 button) {
     }
     if (!screenFirstStampPress(x, y)) firstDab(x, y);
     SDL_Log("picture stroke: the next one%s, %.1f ms after the last lift, ready in %.1f ms, %zu before it not on the mesh yet", !anew ? "" : goesOn ? ", on the turned drawing with the points of the one before" : ", on the turned drawing", msSince(lift), msSince(t0), pictureStrokes_.size());
+    return true;
+}
+
+// A held press is replayed in the view it was made in. Turned since, no frame shows that view, and none will: the stroke would wait for all before it and then go by
+// the brush on the mesh. So the view is drawn once more from there, into the view's own target; the frame's own drawing comes after it and goes over it in the
+// window, both panes of a split view (there a press waits for the strokes before it in any case). Not in settleStrokes, nor before the first frame. True: drawn, and the view counts as still until the replay is over.
+bool App::drawHeldView() {
+    const char* const on = std::getenv("SF_HELD_VIEW"); // (0: as it was; a test and the 28M takes play both)
+    if ((on && *on == '0') || settling_ || sceneDrawn_.x == 0 || drag_ != Drag::None || picture_ || !screenFirstOn() || screenFirstRefusal(true)) return false;
+    if (uiPrefs_.splitView && (!pictureStrokes_.empty() || canvasRect() != splitPaneRect(splitActive_))) return false; // (the pane it was made in is the one worked in)
+    if ((renderer_.pictureStands() && screenFirstSameView()) || !renderer_.pictureRefusal(camera_)) return false;
+    SF_SPAN("picture: a held press's view");
+    const Uint64 t0 = SDL_GetTicksNS();
+    const char* const why = renderer_.pictureRefusal(camera_);
+    perf_.movingNow = perf_.proxyNow = false;
+    syncScene(); // (nothing while the stroke thread has the mesh)
+    const RenderSettings was = renderSettings_;
+    renderSettings_.motionProxy = false, renderSettings_.resolutionScale = float(uiPrefs_.viewResolution) / 100.0f;
+    renderSettings_.stillSeconds = renderSettings_.idleSeconds = 60.0;
+    renderer_.setPictureWanted(true);
+    screenFirstWaiting();
+    renderer_.setViewMayStand(false);
+    const int samples = perf_.samplesUsed;
+    drawSceneViews(sceneDrawn_.x, sceneDrawn_.y, sceneDrawn_.z);
+    perf_.samplesUsed = samples;
+    renderSettings_ = was;
+    ++heldViewsDrawn_;
+    SDL_Log("press: held, its view drawn once more (%s) in %.1f ms", why, msSince(t0));
     return true;
 }
 

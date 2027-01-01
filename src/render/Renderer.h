@@ -424,6 +424,9 @@ public:
         if (pictureHeld_) pictureFrom_ = glm::ivec3(0);
         pictureHeld_ = false;
     }
+    // Why the last frame is no picture of this view to paint on; null: holdPicture may have it (the card has the last word). holdPictureWhy(): what the last one failed by.
+    const char* pictureRefusal(const Camera& camera) const;
+    const char* holdPictureWhy() const { return holdWhy_; }
     bool pictureFailed() const { return picture_.failed(); } // this graphics driver can't: for good
     bool pictureDabsFailed() const { return picture_.dabsFailed(); } // ... or can hold one, but not move it by the dabs
     // The strokes Part `id` does not have yet: every view but the picture's own draws it with its points moved by them.
@@ -1020,6 +1023,7 @@ private:
     bool viewStands(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings) const;
     void keepViewDrawn(const Camera& camera, const glm::ivec4& window, const Viewport& viewport, int samples, float scale, const RenderSettings& settings);
     std::vector<uint8_t> resolvedView() const;
+    const char* holdWhy_ = "";
     bool wasAhead_ = false, viewSpoiled_ = false; // viewSpoiled_: the view's target was drawn into since the last frame
     bool pictureWanted_ = false, pictureHeld_ = false;
     ScreenSculpt::Waiting waiting_;
