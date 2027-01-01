@@ -218,6 +218,8 @@ public:
 
     // As pop, for the picture: a part that has another dab waiting behind it gives that one its way and is not run. The picture is shown once a frame, so
     // only the newest tip is seen, and a slow machine that is behind makes one call a whole dab. `folded` counts those not run.
+    // One whole dab is left at most (its parts may wait in front of it): the next popFolded() can take the queue's last.
+    bool atLastDab() const { return std::count_if(q_.begin(), q_.end(), [](const PathDab& d) { return !d.part; }) <= 1; }
     PathDab popFolded(size_t& folded) {
         PathDab d = pop();
         while (d.part && !q_.empty() && !q_.front().stamp) {

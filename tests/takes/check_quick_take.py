@@ -420,7 +420,7 @@ def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
         for i in range(legs):
             carve = (carve if i else []) + [f"drag_path {ends[i % 2]} {ends[(i + 1) % 2]} view S=0.2 keep", "wait 0.1"]
         carve += ["release"]
-    carve = ["hold alt"] + carve + ["hold none"]
+    carve = (["picture_dab_hold"] if catching else []) + ["hold alt"] + carve + ["hold none"]  # (still catching up when the press comes, on any machine)
     press = [word(places["press"][0], 0.3)]
     lines += first + ["wait 0.6"] + carve + ([] if catching else ["wait 0.6"]) + press
     lines += [f"drag_path 0.47 {0.55 + 0.02 * i:.2f} 0.50 {0.56 + 0.02 * i:.2f} view S=0.1" for i in range(more)] + done
@@ -433,10 +433,7 @@ def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
         twin += carve + done + export("carved") + press + done + export("waited")
         open(script[:-5] + "-waited.sfui", "w").write("\n".join(twin) + "\n")
         beside = ThreadPoolExecutor(1).submit(play, name + "-waited", script[:-5] + "-waited", size="1000x640", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0")
-    # (catching: every dab takes its time, so that the carving stroke still has some to place when the press comes, however fast the machine is)
-    # (300: of the dabs that wait at once a frame runs only the newest part of a step, so a backlog goes faster than the parts alone would say; at 40 none was left)
-    slow = {"SF_DAB_DELAY_MS": "300"} if catching else {}
-    log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="4000", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0", **slow)
+    log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="4000", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0")
     if held:
         judged(name, catching, log)
     else:
@@ -486,10 +483,13 @@ def judged(name, catching, log):
         fails.append(f"{name}: no press was held in the carved strip, or it never placed a dab")
         return
     # The first dab after any press is logged, whosever it is: the carving stroke's own, and once more when a dab of it lands after the press in the strip has come.
-    carve = max(i for i, line in enumerate(lines[:held]) if ": a stroke (" in line)
+    carve = max((i for i, line in enumerate(lines[:held]) if ": a stroke (" in line), default=None)
+    if carve is None:
+        fails.append(f"{name}: no stroke began before the press in the strip was held")
+        return
     landing = [line for line in lines[carve:held] if "first dab placed after" in line]
     late = len(landing) > 1
-    if catching and late:  # (that one is timed from the press: at least so much of the window was left when it came)
+    if catching and late:  # (the held dab, timed from the press that let it go)
         print(f"{name}: the carving stroke placed a dab {landing[-1].split('placed after ')[1].split(' ms')[0]} ms after the press had come")
     if late != catching:
         fails.append(f"{name}: this play wants the press {'while the stroke before still catches up' if catching else 'when the stroke before has caught up'}")
