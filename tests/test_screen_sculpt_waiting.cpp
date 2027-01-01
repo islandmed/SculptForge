@@ -541,7 +541,7 @@ TEST(screen_sculpt_a_grid_is_not_handed_to_another_spacing_or_mirror) {
     const HandOn hand(true);
     for (const int other : {0, 1}) {
         Chain c(true);
-        Chain::draw(c.next(nullptr, other == 0), 0, BrushType::Clay, 60.0f, nullptr);
+        Chain::draw(c.next(nullptr, other == 1), 0, BrushType::Clay, 60.0f, nullptr); // (0: another mirror; 1: another spacing)
         ScreenSculpt& pic = c.next(c.pics[0].get(), true);
         Chain::draw(pic, 1, BrushType::Clay, other == 1 ? 90.0f : 60.0f, nullptr);
         CHECK(pic.handedGrid() == false && pic.gridOff() == 0);
