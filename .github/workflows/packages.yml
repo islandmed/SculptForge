@@ -871,7 +871,7 @@ jobs:
           path: .deps
           key: deps-${{ github.job }}-${{ matrix.id }}-${{ hashFiles('cmake/Fetch.cmake') }}
           restore-keys: deps-${{ github.job }}-${{ matrix.id }}-
-      - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5 (settings: pyproject.toml)
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.3.5 (settings: pyproject.toml)
         with:
           output-dir: wheelhouse
       - name: Wheels are named for this version and these platforms
