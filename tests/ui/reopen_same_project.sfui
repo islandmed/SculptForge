@@ -35,7 +35,7 @@ expect_text 2000 x 2000 x 2000 mm
 run open path=reopen_same.sfproj
 wait_idle 30
 wait 0.3
-# Find Problems: what was checked was the other model.
+# Find Problems: what was checked was the other model. (A guard: green before the change too, its key also holds the points' address.)
 click "Tool##palette.tool"
 click "Geometry##tool.geometry"
 click "Check##mesh_check"
@@ -45,7 +45,7 @@ wait_idle 30
 wait 0.3
 expect_text The mesh changed: check again
 # The first stroke on the reopened one is unsaved work like any other: the timed autosave comes for it, as it did for the same
-# stroke on the one before.
+# stroke on the one before. (A guard, never seen red: an app from before the change doesn't know app_tick SECONDS.)
 autosave_minutes 1
 stroke 0.46 0.46 0.54 0.50
 wait_idle 30
