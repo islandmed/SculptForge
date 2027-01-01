@@ -223,7 +223,16 @@ const char* FloatingWindowAt(ImVec2 p) {
 
 void PenLandedAt(ImVec2 p) {
     ImGuiContext* g = ImGui::GetCurrentContext();
-    if (!g || !g->HoveredWindow || ImGui::IsAnyMouseDown()) return; // (a held button's drag keeps its owner)
+    if (!g || !g->HoveredWindow) return;
+    // A held button's drag keeps its owner. What is held now: ImGui's own state is a frame behind, and on a slow frame the pen's lift
+    // from the panel still waits in its queue.
+    bool held[ImGuiMouseButton_COUNT];
+    for (int i = 0; i < ImGuiMouseButton_COUNT; ++i) held[i] = g->IO.MouseDown[i];
+    for (const ImGuiInputEvent& e : g->InputEventsQueue)
+        if (e.Type == ImGuiInputEventType_MouseButton && e.MouseButton.Button >= 0 && e.MouseButton.Button < ImGuiMouseButton_COUNT)
+            held[e.MouseButton.Button] = e.MouseButton.Down;
+    for (bool h : held)
+        if (h) return;
     ImGuiWindow *now = nullptr, *under = nullptr;
     ImGui::FindHoveredWindowEx(p, true, &now, &under);
     if (now) return;
