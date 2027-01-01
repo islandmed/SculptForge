@@ -139,6 +139,7 @@ void App::beginFaceGroupStroke(float x, float y, const RayHit& hit) {
     if (strokeInvert_) group = doc_.mesh.facegroupAt(hit.triangle);
     prepareFaceGroups(); // (a mesh that got here without them: another Part, a new mesh)
     // Groups are not layered: the stroke always targets the base (a layer's weight never stops it).
+    meshReadOver();
     if (!doc_.sculptor.beginStroke(doc_.mesh, strokeInvert_ ? "Take Back Face Group" : "Face Group", -1)) return;
     strokeFaceGroup_ = true;
     strokeFaceGroupId_ = group;

@@ -3886,6 +3886,16 @@ if(SCULPTFORGE_BUILD_TESTS)
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-while-landing_sees.csv --size 1280x720)
       set_tests_properties(ui_undo_while_landing_sees PROPERTIES LABELS ui TIMEOUT 200 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION "picture_backs is 0, expected == 1" ENVIRONMENT
         "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_UNDO_BROKEN=3")
+      # The mesh is right before the graphics card has it: read there, nobody writes meanwhile, and a word that comes after Undo is not heard.
+      add_test(NAME ui_mesh_right COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/mesh_right.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/ui_mesh_right.csv --size 1280x720)
+      set_tests_properties(ui_mesh_right PROPERTIES LABELS ui TIMEOUT 400 RUN_SERIAL TRUE ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1")
+      # ... and with a plain store for that word the last check says so.
+      add_test(NAME ui_mesh_right_sees COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/mesh_right.sfui --benchmark-no-video
+               --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/ui_mesh_right_sees.csv --size 1280x720)
+      set_tests_properties(ui_mesh_right_sees PROPERTIES LABELS ui TIMEOUT 400 RUN_SERIAL TRUE PASS_REGULAR_EXPRESSION "mesh_right_said is 1, expected == 0" ENVIRONMENT
+        "SF_NO_UPDATE_CHECK=1;SF_ISOLATE=1;SF_STROKE_LOG=1;SF_PICTURE_SOFTWARE=1;SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_TAKE_TESTS=1;SF_TAKE_CHECKS=1;SF_UNDO_BROKEN=5")
       # Undo right after the lift, seven ways: the model is that of the strokes left, to the bit.
       add_test(NAME ui_undo_at_once COMMAND sculptforge --benchmark-script ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/undo_at_once.sfui --benchmark-no-video
                --benchmark-out ${CMAKE_CURRENT_BINARY_DIR}/undo-at-once.csv --size 1280x720)
