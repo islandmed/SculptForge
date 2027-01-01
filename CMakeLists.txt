@@ -3405,7 +3405,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(ipad_save_chip_13_portrait ipad_save_chip --size 2064x2752)
     sculptforge_ui_test(ipad_save_chip_13_landscape ipad_save_chip --size 2752x2064)
     sculptforge_ui_test(ipad_save_chip_11_landscape ipad_save_chip --size 2388x1668)
-    # ... and its File menu (compact rows, Import and Export as sub-menus): tests/ui/tablet_file_menu.sfui.
+    # ... and its File menu (compact rows, Import and Export unfold in place): tests/ui/tablet_file_menu.sfui.
     sculptforge_ui_test(tablet_file_menu_13_portrait tablet_file_menu --size 2064x2752)
     sculptforge_ui_test(tablet_file_menu_13_landscape tablet_file_menu --size 2752x2064)
     sculptforge_ui_test(tablet_file_menu_11_portrait tablet_file_menu --size 1668x2388)

@@ -95,7 +95,7 @@ A part keeps the size it was opened with through every export:
 
 ### Export one Part
 
-On a tablet the File menu keeps these in two sub-menus, **File > Import** and **File > Export**.
+On a tablet the File menu folds these away: tap **Import** or **Export** to unfold the list, tap it again to fold it.
 
 Tick **File > Import / Export > Active Part only** (Classic shows it with Show newer menu rows) and the OBJ, STL, GLB, LOD chain, USD, FBX, FBX for Unreal and
 Send to Unreal exports write just the active Part (the one selected in **Tool > Parts**), even if it is hidden, instead

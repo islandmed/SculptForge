@@ -1,5 +1,5 @@
 # A control pinned from the File menu stays in My Panel on a tablet, where the menu keeps it inside File > Export (tablet_file_menu.sfui):
-# My Panel looks for it in the whole list, not in a closed sub-menu.
+# My Panel looks for it in the whole list, not in a folded one.
 logical_width 1440
 run ui_look look=classic layout=classic newer_rows=1
 run new_sphere subdivisions=3

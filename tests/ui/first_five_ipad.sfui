@@ -50,7 +50,7 @@ touch_tap "Save"
 wait 0.4
 expect_value dialogs_requested == 1
 shot 06-save
-# Export is a sub-menu of the same File sheet, on screen without scrolling.
+# Export is one row of the same File sheet (a tap unfolds the formats), on screen without scrolling.
 touch_tap "File##menu.file"
 wait 0.3
 expect "Export##file.export_menu"

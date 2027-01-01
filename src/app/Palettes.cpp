@@ -1035,10 +1035,10 @@ constexpr bool kDesktopExchange = false;
 constexpr bool kDesktopExchange = true;
 #endif
 
-// A tablet (owner 12-31, iPad 12.9: "the file menu needs to be more compact"): rows a true 48 dp apart, and Import and Export each a
-// sub-menu, so the whole menu is on screen at once. Every row of the long list is in one of the two. Phones and the mouse: the long list.
+// A tablet (owner 12-31, iPad 12.9: "the file menu needs to be more compact"): rows a true 48 dp apart, and Import and Export each
+// folded behind one row, so the whole menu is on screen at once. Every row of the long list is in one of the two. Phones and the mouse: the long list.
 void App::drawPalette_File() {
-    const bool tablet = ui::TouchLayout() && !phoneSizedWindow() && myPanelSection_.empty(); // (My Panel looks for a pinned control here: a closed sub-menu would hide it)
+    const bool tablet = ui::TouchLayout() && !phoneSizedWindow() && myPanelSection_.empty(); // (My Panel looks for a pinned control here: a folded list would hide it)
     const ui::TouchPitch pitch(tablet ? ui::kTouchRowPitch * unitsPerPoint() : 0.0f);
     menuAction(*this, "file.new_sphere");
     menuAction(*this, "file.new_plane");
@@ -1074,23 +1074,40 @@ void App::drawPalette_File() {
     const bool forgeNotes = newerMenuRows() || forgeNotesLoaded(); // Forge Notes (PanelForgeNotes.cpp); Classic: with the newer rows
     if (tablet) {
         ImGui::Separator();
-        const auto subMenu = [this](const char* label) {
+        // Unfolded in place, not a list flying out: upright that had no room beside the menu and lay over its own row, the way back.
+        const int frame = ImGui::GetFrameCount();
+        if (frame > fileMenuFrame_ + 1) fileMenuOpen_ = 0; // (the menu has just opened: both folded)
+        fileMenuFrame_ = frame;
+        const auto fold = [this](int which, const char* name, const char* id) {
             const ui::TouchRows rows(ui::TouchRows::Pitch(uiScale_));
-            return ImGui::BeginMenu(label);
+            const bool open = fileMenuOpen_ == which;
+            if (ImGui::Selectable((std::string(tr(name)) + id).c_str(), open, ImGuiSelectableFlags_NoAutoClosePopups)) {
+                fileMenuOpen_ = open ? 0 : which;
+                fileMenuScroll_ = open ? 0 : 3; // (the rows count in the scroll range from the next frame on)
+            }
+            const ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+            const float size = ImGui::GetFontSize();
+            ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2(hi.x - size * 1.2f, (lo.y + hi.y - size) * 0.5f), ImGui::GetColorU32(ImGuiCol_Text),
+                               open ? ImGuiDir_Down : ImGuiDir_Right);
+            if (fileMenuOpen_ == which && fileMenuScroll_ > 0 && --fileMenuScroll_ == 0) ImGui::SetScrollHereY(0.0f); // (a short screen: its rows come into view)
+            return fileMenuOpen_ == which;
         };
-        if (subMenu((std::string(tr("Import")) + "##file.import_menu").c_str())) {
+        const float indent = ImGui::GetFontSize();
+        if (fold(1, "Import", "##file.import_menu")) {
+            ImGui::Indent(indent);
             menuAction(*this, "file.import", "Append as Part");
             watchUsd();
             if (forgeNotes) menuAction(*this, "file.import_forge_notes");
             menuAction(*this, "pack.install"); // a review screen first (PanelPacks.cpp)
-            ImGui::EndMenu();
+            ImGui::Unindent(indent);
         }
-        if (subMenu((std::string(tr("Export")) + "##file.export_menu").c_str())) {
+        if (fold(2, "Export", "##file.export_menu")) {
+            ImGui::Indent(indent);
             drawExportSizeLine();
             drawExportActiveOnly();
             exports();
             if (forgeNotes) menuAction(*this, "file.export_forge_notes");
-            ImGui::EndMenu();
+            ImGui::Unindent(indent);
         }
     } else {
         tray::GroupLabel(*this, "Import / Export");
