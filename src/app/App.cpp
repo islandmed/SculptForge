@@ -899,6 +899,7 @@ int App::runUiTest(int w, int h, int fps) {
         lap(frameMs[2]);
         if (tracing) tracePhase[3] = double(SDL_GetTicksNS()) * 1e-6;
         updateMouseCursor();
+        behindFollow();
         buildGhost(); // (the stroke preview, as run() draws it)
 
         prewarmTexturePaint(); // dense textured meshes: ready the area under the hovering Paint brush (PanelPbr.cpp)
@@ -1162,6 +1163,7 @@ int App::runRecording() {
         glyphs::endFrame();
         if (glyphs::pending()) redrawIn(0.0); // (the next frame draws them)
         updateMouseCursor();
+        behindFollow();
         buildGhost(); // (the stroke preview, as run() draws it)
 
         syncScene();
@@ -1856,6 +1858,7 @@ int App::run() {
         updateMouseCursor();
         mark();
 
+        behindFollow();
         buildGhost(); // the dabs not on the GPU yet, drawn as a preview (predictive strokes)
         screenFirstAgainFrame();
         screenFirstShow();
@@ -3709,6 +3712,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         const bool save = saveQueued();
         drainQueue_.clear();
         heldPointer_.clear();
+        behindBack();
         holdingPointer_ = false;
         if (std::exchange(continueAfterSave_, false)) discardAction_ = nullptr; // (the Save that Open or Quit waited for)
         status_ = save ? "Not saved: cancelled" : "Finishing stroke (queued commands cancelled)";

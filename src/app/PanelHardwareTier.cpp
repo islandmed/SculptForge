@@ -176,7 +176,8 @@ bool App::cardRoomShort(uint32_t id) {
     cardRoomLook_ = now + 1.0;
     const size_t held = renderer_.cardKeptBytes(), need = held ? 0 : renderer_.cardRoomBytes(id);
     const PictureMemory& account = PictureMemory::shared();
-    bool shortNow = held ? account.mustGo(PictureMemory::Kind::Places) : need && !account.room(PictureMemory::Kind::Places, need);
+    const size_t one = held ? held : need, beside = renderer_.cardBesideBytes(), lacks = one + one - held - beside; // (the room beside goes first, and alone)
+    bool shortNow = one && !account.room(PictureMemory::Kind::Places, one), besideShort = one == 0 || !account.room(PictureMemory::Kind::Places, one + one);
     if (said || (hwProfile_ && !test)) {
         const uint64_t twice = (uint64_t(need) * 2) >> 20, card = said ? uint64_t(std::atoll(said)) : freeCardMemoryMB(), free = said ? 0 : uint64_t(availableMemoryBytes() >> 20);
         const auto left = [&](uint64_t mb, uint64_t off) { return mb ? std::max<uint64_t>(1, mb - std::min(mb, off)) : 0; }; // (0: unknown)
@@ -184,12 +185,16 @@ bool App::cardRoomShort(uint32_t id) {
         const char* whole = std::getenv("SF_CARD_ALL_MB"); // (tests: the card's whole memory)
         const uint64_t all = whole ? uint64_t(std::atoll(whole)) : hwProfile_ && !test ? usableGpuMemoryMB(hwProfile_->profile.hardware) : 0, room = (uint64_t(held ? held : need) + (1u << 20) - 1) >> 20;
         if ((whole || (hwProfile_ && !test)) && room && TierMemoryGuard::overATenth(room, all)) shortNow = true;
+        if ((whole || (hwProfile_ && !test)) && room && TierMemoryGuard::overATenth(room * 2, all)) besideShort = true;
+        const uint64_t twiceBoth = (uint64_t(lacks) * 2) >> 20;
+        besideShort = besideShort || TierMemoryGuard::tight(left(free, card ? 0 : twiceBoth), hwProfile_ ? hwProfile_->profile.hardware.ramMB : 0, left(card, twiceBoth));
         if (static bool told = false; !all && room && (whole || (hwProfile_ && !test && !hwProfile_->calibrator)) && !std::exchange(told, true))
             SDL_Log("drag: kept places not taken: this graphics card doesn't say how much memory it has (%s)", hwProfile_ ? hwProfile_->profile.hardware.glRenderer.c_str() : "test");
         if (shortNow != cardRoomShort_)
             SDL_Log("drag: kept places %s (%llu MB on the card, %llu MB free, 0 = unknown)", shortNow ? held ? "given back, memory is short" : "not taken, memory is short: long drags go the slower way" : "may be taken again",
                     static_cast<unsigned long long>(card), static_cast<unsigned long long>(free));
     }
+    cardBesideShort_ = shortNow || besideShort;
     return cardRoomShort_ = shortNow;
 }
 

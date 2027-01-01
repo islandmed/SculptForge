@@ -163,6 +163,7 @@ ui_litsphere_manage         sculpt
 ui_live_elastic             sculpt
 ui_live_elastic_long        sculpt
 ui_live_move                sculpt
+ui_second_drag_shown        sculpt
 ui_move_laying              sculpt
 ui_move_set_waits           sculpt
 ui_move_and_picture         sculpt

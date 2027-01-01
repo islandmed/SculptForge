@@ -228,8 +228,12 @@ void Renderer::aheadOfCard(const RenderSettings& settings) {
     const size_t slots = slot->order.size();
     if (slot->fresh || slots == 0 || !vertexIdHasBase_ || neverAhead()) return;
     if (cardKept_.ready(slots) || cardKept_.refused(slots)) {
-        cardWanted_ = cardPick_.wanted();
-        if (cardWanted_ && aheadMay(settings)) cardWanted_ = cardPick_.rest();
+        const bool room = cardKept_.ready(slots) && (cardBesideWanted_ ? !cardKept_.beside() && !cardKept_.besideRefused() : cardKept_.beside());
+        if (!cardPick_.wanted() && !room) return;
+        cardWanted_ = true;
+        if (!aheadMay(settings)) return;
+        if (cardPick_.wanted()) cardWanted_ = cardPick_.rest() || room;
+        else cardWanted_ = cardKept_.restBeside(cardBesideWanted_);
         return;
     }
     cardWanted_ = true;

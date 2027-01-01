@@ -6863,6 +6863,21 @@ CardPick::Said Renderer::dragPlace(uint32_t id, const Camera& camera, glm::vec2 
     return said;
 }
 
+bool Renderer::cardKeepBeside(uint32_t id) {
+    SF_SPAN("drag: the last one's places kept beside");
+    if (grabId_ != id || !grab_.steps() || !cardKept_.on()) return false;
+    for (const MeshSlot& s : slots_)
+        if (s.id == id && grab_.fits(s.order)) return cardKept_.keepBeside(s.order);
+    return false;
+}
+
+bool Renderer::cardGoBack(uint32_t id) {
+    if (grabId_ != id || !grab_.steps() || !cardKept_.goBack()) return false;
+    cardMostBefore_ = 0.0f;
+    cardSeen_ = 0; // (what only the dropped drag reached stays marked: those points are taken in from the mesh, where they stand)
+    return true;
+}
+
 // The last drag is done (the pen is up): what it still had open goes nowhere from here on, and the next one begins where it left the points.
 bool Renderer::cardBehind(uint32_t id, const CardRun& next, size_t room) {
     const CardDrag& last = cardLast_;

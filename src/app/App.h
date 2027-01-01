@@ -724,6 +724,7 @@ private:
     bool cardRoomShort(uint32_t id); // (PanelHardwareTier.cpp) ... but no room kept for it while memory is tight: it is the first to go
     double cardRoomLook_ = 0.0;      // (when it looks again)
     bool cardRoomShort_ = false;
+    bool cardBesideShort_ = true; // ... for the places of a drag that begins behind another (cardRoomShort tells both)
     bool screenFirstSoon() const;  // this app and card may have such a model later
     bool screenFirstProcessors() const;
     bool screenFirstMicroBig(const ScreenSculpt& pic, float x, float y, float pressure) const; // on a Micro level: the brush there is one that moves its base (else the grid takes the stroke)
@@ -5033,6 +5034,26 @@ private:
     void applyDrawn(const HeldPointer::Drawn& d);
     std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
     std::vector<HeldPointer> heldPointer_;
+    // A press that waits (heldPointer_) for the last drag to reach the mesh, both with Elastic Grab: the picture has it at once, the card draws it from where the
+    // last one left the points (Renderer::setCardRun, Behind). Shown only: its stroke is the press replayed on the mesh, as ever, so the mesh, Undo and a save
+    // don't know of it. Esc: the last drag's places again. What can't be shown waits as any press does.
+    struct Behind {
+        bool shown = false; // the card draws it (or its last one: a third press goes behind the second)
+        bool over = false;  // nothing more of what waits is shown until the replay
+        bool down = false;
+        size_t taken = 0;   // so many of heldPointer_ are in it
+        ElasticPath path;
+        std::vector<SymCopy> mirrors;
+        glm::vec3 center{0.0f}, target{0.0f};
+        float radius = 0.0f;
+        Uint64 at = 0; // pressed
+    } behind_;
+    std::shared_ptr<const PressTool> elasticTool_; // what took the drags when the last one on the card began
+    void behindFollow(); // per frame, before buildGhost
+    bool behindPress(const HeldPointer& h);
+    void behindMove(const HeldPointer& h);
+    void behindBack(); // dropped
+    size_t behindShown_ = 0; // (tests: presses shown so)
     HeldPointer heldNow(HeldPointer::Kind kind, float x, float y, float dx = 0.0f, float dy = 0.0f, Uint8 button = 0, bool fromPen = false) const;
     void applyHeld(const HeldPointer& h);
     bool holdingPointer_ = false;

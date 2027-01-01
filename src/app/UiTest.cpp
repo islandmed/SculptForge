@@ -1303,6 +1303,9 @@ double Demo::query(const std::string& name, bool& known) const {
         if (!app_.testPicture_) app_.cardAheadSoon(), app_.benchmarkDrawMs(0); // (as stroke_programs_wanted)
         return app_.renderer_.cardWantsFrame() ? 1.0 : 0.0;
     }
+    if (name == "card_beside_mb") return double(app_.renderer_.cardBesideBytes()) / 1048576.0; // ... and for a drag that begins behind another
+    if (name == "behind_on") return app_.behind_.shown ? 1.0 : 0.0;   // a drag is shown over the last one, which the mesh may not have yet
+    if (name == "behind_shown") return double(app_.behindShown_);     // ... so many were
     if (name == "card_room_mb") return double(app_.renderer_.cardKeptBytes()) / 1048576.0;
     if (name == "mesh_dirty") return app_.doc_.mesh.dirty() ? 1.0 : 0.0; // (points the card has not been given yet)
     if (name == "live_move_on_mesh") return app_.liveMove_.active && app_.liveMove_.steps ? double(app_.liveMove_.onMesh) : 0.0; // (... so many more are on the mesh already)

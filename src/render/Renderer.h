@@ -404,7 +404,8 @@ public:
     void setPictureAhead(bool on, bool soon) { pictureAhead_ = on, aheadSoon_ = soon; }
     // The brush in hand is drawn on the card, on this Part (0: none is): its kept places (render/CardKept.h) are made while the view rests, and given back once
     // it is put away, or once memory gets short (App::cardRoomShort). A drag that has them keeps them to its end.
-    void setCardAhead(uint32_t id) { cardAhead_ = id; }
+    // `beside`: and room for the places of a drag that begins before the mesh has the last one.
+    void setCardAhead(uint32_t id, bool beside = false) { cardAhead_ = id, cardBesideWanted_ = id != 0 && beside; }
     size_t cardRoomBytes(uint32_t id) const; // ... so much for this Part
     bool cardWantsFrame() const { return cardWanted_; }
     bool drawsDrag() const { return ghost_.weights && !ghost_.dabs.empty(); } // the next frame shows a drag over the points the card has
@@ -413,6 +414,11 @@ public:
     CardPick::Said dragPlace(uint32_t id, const Camera& camera, glm::vec2 at, glm::vec2 pixels, bool fronts, glm::vec3& place);
     bool cardKeeps() const { return cardKept_.on() && grab_.steps(); }
     size_t cardKeptBytes() const { return cardKept_.bytes(); }
+    size_t cardBesideBytes() const { return cardKept_.besideBytes(); }
+    // The next drag begins on the picture (setCardRun(Behind) without a step just now): the places as the last one left them are kept beside. cardGoBack: that
+    // drag was dropped, the card has the last one's places again. False: nothing was kept.
+    bool cardKeepBeside(uint32_t id);
+    bool cardGoBack(uint32_t id);
     bool pictureProgramsReady() const { return aheadPicture_; }
     // While a stroke is on its way to the mesh or the card the frames go on: with `on`, a view drawn in full is not drawn again until something in it
     // changes; its resolved picture is shown (viewStands). The first frame that differs in anything draws it.
@@ -1056,6 +1062,7 @@ private:
     CardKept cardKept_;                       // (... each point after the drag's whole steps)
     CardPick cardPick_;                       // (... where a press meets what it shows)
     uint32_t cardAhead_ = 0;
+    bool cardBesideWanted_ = false;
     bool cardWanted_ = false;
     bool cardBehind(uint32_t id, const CardRun& next, size_t room); // setCardRun(Behind): what is drawn so far is kept as it is
     void sendCardNumbers(const std::vector<glm::vec4>& data);

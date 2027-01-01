@@ -225,7 +225,77 @@ bool CardKept::room(size_t slots) {
     return false;
 }
 
+void CardKept::dropBeside() {
+    if (beside_) gl::DeleteTextures(1, &beside_), beside_ = 0;
+    if (besideFbo_) gl::DeleteFramebuffers(1, &besideFbo_), besideFbo_ = 0;
+    besideKept_.clear();
+}
+
+bool CardKept::restBeside(bool wanted) {
+    if (!ready(slots_)) return false;
+    if (!wanted) {
+        if (beside_) dropBeside(), PictureMemory::shared().has(PictureMemory::Kind::Places, bytes());
+        return false;
+    }
+    if (beside_ || besideRefused_ == slots_) return false;
+    for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {}
+    const State state;
+    gl::GenTextures(1, &beside_), gl::GenFramebuffers(1, &besideFbo_);
+    gl::BindTexture(GL_TEXTURE_2D, beside_);
+    gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA32UI), kWide, high_, 0, kRgbaInteger, GL_UNSIGNED_INT, nullptr);
+    for (GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) gl::TexParameteri(GL_TEXTURE_2D, p, GLint(GL_NEAREST));
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, besideFbo_);
+    gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, beside_, 0);
+    bool whole = gl::CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (whole) { // (all of it written once: a driver takes the memory with the first write, and that would be at a press)
+        gl::BindFramebuffer(GL_READ_FRAMEBUFFER, placesFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, besideFbo_);
+        gl::BlitFramebuffer(0, 0, kWide, high_, 0, 0, kWide, high_, 0x4000 /* GL_COLOR_BUFFER_BIT */, GL_NEAREST);
+    }
+    if (const GLenum e = gl::GetError(); e != GL_NO_ERROR || !whole) {
+        SDL_Log("drag: no room for a second drag's places (0x%x), %zu MB: its press waits for the mesh", unsigned(e), besideBytes() >> 20);
+        dropBeside();
+        besideRefused_ = slots_;
+        return false;
+    }
+    PictureMemory::shared().has(PictureMemory::Kind::Places, bytes() + besideBytes());
+    return false;
+}
+
+bool CardKept::keepBeside(const UploadOrder& order) {
+    const auto clusters = order.clusters();
+    if (!on_ || !beside_ || !ready(order.size()) || kept_.size() != clusters.size()) return false;
+    const State state;
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, placesFbo_);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, besideFbo_);
+    size_t from = 0, to = 0; // rows
+    const auto copy = [&] {
+        if (from < to) gl::BlitFramebuffer(0, GLint(from), kWide, GLint(to), 0, GLint(from), kWide, GLint(to), 0x4000 /* GL_COLOR_BUFFER_BIT */, GL_NEAREST);
+    };
+    for (uint32_t c = 0; c < clusters.size(); ++c) {
+        const size_t begin = clusters[c].firstVertex, end = std::min(begin + clusters[c].vertexCount, slots_);
+        if (begin >= end || !kept_[c]) continue;
+        const size_t first = begin / size_t(kWide), last = (end - 1) / size_t(kWide) + 1;
+        if (first > to || from == to) copy(), from = first, to = last;
+        else to = std::max(to, last);
+    }
+    copy();
+    besideKept_ = kept_, besideTo_ = to_;
+    return true;
+}
+
+bool CardKept::goBack() {
+    if (!on_ || !beside_ || besideKept_.empty()) return false;
+    std::swap(places_, beside_), std::swap(placesFbo_, besideFbo_);
+    kept_ = std::move(besideKept_), to_ = besideTo_;
+    besideKept_.clear();
+    return true;
+}
+
 void CardKept::release() {
+    dropBeside();
+    besideRefused_ = 0;
     if (places_) PictureMemory::shared().has(PictureMemory::Kind::Places, 0);
     for (GLuint* t : {&places_, &strip_})
         if (*t) gl::DeleteTextures(1, t), *t = 0;

@@ -37,15 +37,23 @@ public:
     bool ready(size_t slots) const { return stage_ == Stage::Ready && slots_ == slots; }
     bool refused(size_t slots) const { return failed_ || (refused_ != 0 && refused_ == slots); }
     void refuse(size_t slots) { release(), refused_ = slots; }
-    void askAgain() { refused_ = 0; } // (the brush was put away: the next time it is in hand the card may have the room)
+    void askAgain() { refused_ = besideRefused_ = 0; } // (the brush was put away: the next time it is in hand the card may have the room)
     static size_t bytesFor(size_t slots) { return (slots / size_t(kWide) + 1 + size_t(kStrip)) * size_t(kWide) * 16; }
-    size_t bytes() const { return places_ ? (size_t(high_) + kStrip) * size_t(kWide) * 16 : 0; }
+    size_t bytes() const { return places_ ? (size_t(high_) + kStrip) * size_t(kWide) * 16 : 0; } // (without the room beside)
+    // Room for the places once more, for a drag that begins before the mesh has the one before it: `keepBeside` copies them as they are, `goBack` has them
+    // again (that drag was dropped). Made while the view rests too, given back alone. True: there is more to do.
+    bool restBeside(bool wanted);
+    bool beside() const { return beside_ != 0; }
+    bool besideRefused() const { return besideRefused_ != 0 && besideRefused_ == slots_; }
+    size_t besideBytes() const { return beside_ ? size_t(high_) * size_t(kWide) * 16 : 0; }
+    bool keepBeside(const UploadOrder& order);
+    bool goBack();
     void release();
 
     // A drag begins, on a mesh of so many clusters.
-    void begin(size_t clusters) { kept_.assign(clusters, 0), to_ = 0, on_ = true; }
+    void begin(size_t clusters) { kept_.assign(clusters, 0), besideKept_.clear(), to_ = 0, on_ = true; }
     void behind() { to_ = 0; } // the next drag, from where all steps of this one left the points
-    void end() { on_ = false; }
+    void end() { on_ = false, besideKept_.clear(); }
     bool on() const { return on_; }
     size_t to() const { return to_; } // the last drag's steps that are in the places, counted from its first
 
@@ -60,12 +68,16 @@ private:
     void hand();     // the shaders, to the driver: nothing is asked back
     bool programs(); // ... and asked for
     void firstDraw(const Points& points);
+    void dropBeside();
     Stage stage_ = Stage::None;
     GLuint places_ = 0, strip_ = 0, placesFbo_ = 0, stripFbo_ = 0, vao_ = 0, first_ = 0, step_ = 0;
     int high_ = 0;
     size_t slots_ = 0, to_ = 0, refused_ = 0;
     bool on_ = false, failed_ = false, linked_ = false;
     std::vector<uint8_t> kept_; // per cluster
+    GLuint beside_ = 0, besideFbo_ = 0;
+    size_t besideRefused_ = 0, besideTo_ = 0;
+    std::vector<uint8_t> besideKept_; // (empty: nothing is kept there)
 };
 
 // Where the ray through a pixel meets the model as a drag of steps has it on the card: for a press that comes before the mesh has the drag. The model is drawn

@@ -512,6 +512,7 @@ void App::applyDrawn(const HeldPointer::Drawn& d) {
 void App::replayHeldPointer() {
     std::vector<HeldPointer> held;
     held.swap(heldPointer_);
+    behind_ = {}; // (the mesh has what it was shown over: this is its stroke)
     // Up to the next entry's press: what waits between the two runs first.
     const auto next = held.empty() ? held.end() : std::find_if(held.begin() + 1, held.end(), [](const HeldPointer& h) { return h.entry; });
     std::vector<HeldPointer> later(std::make_move_iterator(next), std::make_move_iterator(held.end()));
@@ -689,7 +690,7 @@ void App::commitSolverBatch(bool lastLayNext) {
         liveMove_.run.drop(n);
         liveMove_.onMesh += n;
         SF_SPAN("drag: goes on from the new points");
-        renderer_.setCardRun(s.uploadId, liveMove_.run, liveMove_.mirrors, Renderer::CardRunAt::NewStart); // (false: buildGhost finds out and lays the rest)
+        if (!behind_.shown) renderer_.setCardRun(s.uploadId, liveMove_.run, liveMove_.mirrors, Renderer::CardRunAt::NewStart); // (false: buildGhost finds out and lays the rest)
         s.prepSeconds = 0.0;
         if (!strokeFinishing_) asyncStroke_ = false;
     }
@@ -1071,7 +1072,8 @@ void App::cardAheadSoon() {
     const char* keep = std::getenv("SF_CARD_KEEP");
     const bool soon = liveMoveEnabled() && !(keep && *keep == '0') && !paintMode_ && !activeRecipe() && activeBrush() == BrushType::KelvinGrab;
     const uint32_t id = soon ? doc_.meshKey(doc_.activePart) : 0;
-    renderer_.setCardAhead(id && !cardRoomShort(id) ? id : 0);
+    const bool room = id && !cardRoomShort(id); // (tells cardBesideShort_ too)
+    renderer_.setCardAhead(room ? id : 0, room && !cardBesideShort_);
 }
 
 bool App::liveElasticBegin() {
@@ -1082,7 +1084,96 @@ bool App::liveElasticBegin() {
     path.begin(kelvinCenter_, kelvinRadius_, doc_.sculptor.kelvinlet);
     if (!liveStepsBegin(path.run(), kelvinCenter_)) return false;
     liveMove_.path = path;
+    elasticTool_ = std::make_shared<const PressTool>(toolNow());
     return true;
+}
+
+void App::behindFollow() {
+    if (heldPointer_.empty() || behind_.taken > heldPointer_.size()) return behindBack();
+    if (behind_.over || drainQueue_.empty() || drainQueue_.front().first != kHeldPress) return; // (something else comes first: another surface by then)
+    if (drainQueue_.size() > 1 && drainQueue_[1].first == "undo") { // (it runs in its turn; the picture has it at once)
+        behindBack();
+        behind_.over = true;
+        return;
+    }
+    for (; behind_.taken < heldPointer_.size() && !behind_.over; ++behind_.taken) {
+        const HeldPointer& h = heldPointer_[behind_.taken];
+        if (behind_.taken > 0 && h.entry) break; // (a command comes before it)
+        if (h.kind == HeldPointer::Down) behind_.down = behindPress(h), behind_.over = !behind_.down;
+        else if (h.kind == HeldPointer::Up) behind_.down = false;
+        else if (behind_.down) behindMove(h);
+    }
+}
+
+// Only what begins a plain Elastic Grab stroke and nothing else, by the press as it came: whatever may take it otherwise waits. Nothing here reads the mesh: the
+// solver thread has it.
+bool App::behindPress(const HeldPointer& h) {
+    static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
+    const auto start = std::chrono::steady_clock::now();
+    if (const char* v = std::getenv("SF_MOVE_BEHIND"); v && *v == '0') return false; // (to compare)
+    if (!liveMoveEnabled() || !interactiveStrokes_ || drag_ == Drag::Stroke || uiPrefs_.splitView || previewLod_ >= 0 || renderer_.cardBesideBytes() == 0) return false;
+    if (!behind_.shown && !(liveMove_.active && liveMove_.steps && !liveMove_.shares && liveMove_.run.kind == &elasticGrabCard())) return false;
+    const uint32_t pen = h.penButtons & ~1u;
+    if (h.button != SDL_BUTTON_LEFT || h.handle || (h.keys & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) || pen || h.penEraser) return false;
+    if (touchOrbitPress_ || spaceHeld_ || navMoveForPress(SDL_BUTTON_LEFT) >= 0 || uiPrefs_.alongNormal == 1) return false;
+    if (!h.brush || h.brush->brush != BrushType::KelvinGrab || h.brush->paint || h.brush->mask || h.brush->faceGroup || !brushIs(*h.brush) || activeRecipe()) return false;
+    if (!h.tool || !elasticTool_ || !h.tool->same(*elasticTool_) || tubeActive() || forgesphereActive()) return false;
+    if (frontFacesOnly_ || uiPrefs_.connectedOnly || uiPrefs_.surfaceDistance) return false; // (as liveElasticBegin)
+    if (mouseClicks_ >= 3 && !h.inputPen && !h.wintabPen && doc_.partCount() > 1) return false; // (a triple-click picks a Part)
+    const Symmetry& sym = h.drawn.symmetry;
+    std::vector<SymCopy> mirrors = sym.bind ? std::vector<SymCopy>() : symmetryCopies(sym);
+    if (mirrors.empty() || (sym.local && mirrors.size() > 1)) return false; // (pose mirror, and the Part's centre as it will be: both ask the mesh)
+    if (axisGizmoRect().w > 0.0f && uiPrefs_.showAxes && axisGizmoOnDisc(axisGizmoCentre(), kAxisGizmoDisc * axisGizmoUnit(), h.x, h.y)) return false; // (the orientation widget's)
+
+    const uint32_t id = doc_.meshKey(doc_.activePart);
+    const Camera camera = h.drawn.camera.inSpaceOf(doc_.activePartInfo().transform);
+    const CanvasRect& c = h.drawn.canvas;
+    glm::vec3 place(0.0f);
+    const glm::vec2 at(2.0f * (h.x - c.x) / std::max(c.w, 1.0f) - 1.0f, 1.0f - 2.0f * (h.y - c.y) / std::max(c.h, 1.0f));
+    const CardPick::Said said = renderer_.dragPlace(id, camera, at, glm::vec2(c.w, c.h), renderSettings_.backfaceCulling, place);
+    if (said != CardPick::Said::Place) {
+        if (log) SDL_Log("drag: a press on the picture at %.0f, %.0f waits for the mesh: %s", double(h.x), double(h.y), said == CardPick::Said::Nothing ? "no model there" : "the card can't say where it is");
+        return false;
+    }
+    const float radius = h.drawn.radiusPx * camera.worldPerPixel(place, c.h);
+    ElasticPath path;
+    path.begin(place, radius, doc_.sculptor.kelvinlet);
+    const CardRun run = path.run();
+    // The last drag's open piece goes into the places now, the pen that could change it is up: no more of it is to come, should they be taken back.
+    if (!behind_.shown) liveMove_.run.whole = liveMove_.run.count();
+    if (!renderer_.setCardRun(id, run, mirrors, Renderer::CardRunAt::Behind)) return false;
+    if (!behind_.shown && !renderer_.cardKeepBeside(id)) return false; // (nothing of the second is in them)
+    behind_.shown = true;
+    behind_.path = path;
+    behind_.mirrors = std::move(mirrors);
+    behind_.center = behind_.target = place;
+    behind_.radius = radius;
+    behind_.at = h.ns;
+    ++behindShown_;
+    if (log)
+        SDL_Log("drag: a press on the picture, %.1f ms after it came, in %.1f ms: begins at %.5f %.5f %.5f", double(SDL_GetTicksNS() - h.ns) * 1e-6,
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), double(place.x), double(place.y), double(place.z));
+    return true;
+}
+
+void App::behindMove(const HeldPointer& h) { // (as kelvinTo will)
+    if ((h.keys & SDL_KMOD_SHIFT) && (h.keys & SDL_KMOD_ALT)) return void(behind_.over = true); // (Precision: the brush leaves the pen)
+    const Camera camera = h.drawn.camera.inSpaceOf(doc_.activePartInfo().transform);
+    const CanvasRect& c = h.drawn.canvas;
+    glm::vec3 origin, dir;
+    camera.screenRay(h.x - c.x, h.y - c.y, c.w, c.h, origin, dir);
+    const glm::vec3 n = camera.forward();
+    const float denom = glm::dot(dir, n);
+    if (std::abs(denom) < 1e-6f) return;
+    behind_.target = origin + dir * (glm::dot(behind_.target - origin, n) / denom);
+    const float pressure = pressureStrengthOn() && (h.inputPen || h.wintabPen) ? uiPrefs_.tablet.curve.apply(h.pen.pressure()) : 1.0f;
+    behind_.path.dragTo(behind_.target, std::min(1.0f, 2.0f * h.drawn.strength) * pressure);
+}
+
+void App::behindBack() {
+    const bool was = behind_.shown;
+    behind_ = {};
+    if (was) renderer_.cardGoBack(doc_.meshKey(doc_.activePart)); // (buildGhost draws on from there, or ends it when the mesh has the last drag by now)
 }
 
 void App::liveStepsGo(CardRun run) {
@@ -1151,7 +1242,7 @@ void App::commitLiveMove() {
     // One grab with the whole move: the weights are the grab's own, so this is the sum of the per-frame grabs.
     if (liveMove_.steps) liveMove_.run.drop(liveMove_.ahead), doc_.sculptor.layCard(doc_.mesh, doc_.bvh, liveMove_.run, liveMove_.mirrors, liveMove_.shares.get()), liveMove_.run = {}, liveMove_.shares.reset();
     else if (liveMove_.moves()) doc_.sculptor.grab(doc_.mesh, doc_.bvh, liveMove_.delta);
-    renderer_.setGhost(0, GhostStroke());
+    if (!behind_.shown) renderer_.setGhost(0, GhostStroke());
 }
 
 // The stroke's step has just been pushed: it takes the points and boxes the solver thread worked out, whole and in this call, or none of them
@@ -1191,7 +1282,7 @@ void App::finishStrokeNow() {
     if (SF_SPAN("refine bounds"); asyncStroke_) renderer_.refineStrokeBounds(doc_.meshKey(doc_.activePart), displayedMesh()); // (the quick ones)
     strokeFinishing_ = false;
     asyncStroke_ = false;
-    if (!liveMove_.active) renderer_.setGhost(0, GhostStroke()); // (a Move whose points are still on their way to the card is drawn on)
+    if (!liveMove_.active && !behind_.shown) renderer_.setGhost(0, GhostStroke()); // (a Move whose points are still on their way to the card is drawn on)
     ghostHeadValid_ = false;
     strokeMask_ = false;
     strokeFaceGroup_ = false;
@@ -1326,6 +1417,22 @@ void App::buildGhost() {
     ghostHeadValid_ = false;
     renderer_.setScreenStroke(GhostStroke()); // (set again below when this frame's dabs draw on the screen)
     const uint32_t id = doc_.meshKey(doc_.activePart); // (the renderer's slot: linked Parts share it)
+    if (behind_.shown) { // the next drag, over the last one, whether the mesh has that by now or not: the kept places are where the points stand
+        if (renderer_.setCardRun(id, behind_.path.run(), behind_.mirrors, Renderer::CardRunAt::GoesOn)) {
+            GhostStroke g;
+            g.kind = GhostKind::Move;
+            g.focal = focalShift_;
+            g.weights = true;
+            GhostDab d;
+            d.center = d.areaCenter = behind_.center;
+            d.radius = behind_.radius;
+            g.dabs.push_back(d);
+            renderer_.setGhost(id, g);
+            return;
+        }
+        SDL_Log("drag: the one behind the last is off the graphics card, its press waits for the mesh");
+        behind_.shown = false, behind_.over = true;
+    }
     if (liveMove_.active) { // Live Move: one "dab" per mirror, the whole move so far
         GhostStroke g;
         g.kind = GhostKind::Move;

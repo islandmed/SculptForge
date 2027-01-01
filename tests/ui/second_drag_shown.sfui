@@ -1,0 +1,307 @@
+# cold (the brush's room on the card is taken from nothing)
+# A second drag with Elastic Grab while the first is still being laid on the mesh (held: SF_MOVE_LAY_MS): the picture shows it at once, over the first one
+# (App::behindFollow). The mesh, the undo steps, a save and what comes after are those of the two drags with waiting, to the bit; the picture doesn't change
+# when the mesh has them. Esc and Undo take the second one off the picture at once. What can't be shown waits as every press does. Mirrored, across the middle.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+camera 0 0
+interactive_strokes picture
+click "Brush##palette.brush"
+click "Brush/##totray"
+wait 0.3
+click "Kelvinlet & Capture##brush.kelvinlet"
+click "KelvinGrab##brush.kelvingrab"
+brush_size 90
+wait_idle 30
+wait_value card_room_wanted == 0 30
+expect_value card_room_mb > 0
+expect_value card_beside_mb > 0
+expect_value symmetry_x == 1
+remember mesh_state_hash none
+
+# With waiting: one, two, three.
+view_drag 0.40 0.56 0.45 0.49 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash one
+mark_view other
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash two
+mark_view
+expect_value view_nearer_mark > 0.2
+expect_value behind_shown == 0
+view_drag 0.47 0.47 0.47 0.38 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash three
+expect_value undo_steps == 3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $two
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $one
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The second over the first, then the mesh has both.
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.56 0.45 0.49 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait 0.2
+expect_value behind_on == 1
+expect_value behind_shown == 1
+expect_value live_move_laid == 0
+expect_value view_vs_mark < 0.15
+expect_value view_nearer_mark > 0.2
+shot second_drag_shown
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value behind_on == 0
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $two
+expect_value view_vs_mark < 0.05
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $one
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# Esc: the first as it was, at once, and it alone on the mesh.
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.56 0.45 0.49 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait 0.2
+expect_value behind_on == 1
+key escape
+wait 0.2
+expect_value behind_on == 0
+expect_value view_nearer_mark < -0.2
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $one
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# Undo: the same, and the second can be had again.
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.56 0.45 0.49 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait 0.2
+expect_value behind_on == 1
+key ctrl+z
+wait 0.2
+expect_value behind_on == 0
+expect_value view_nearer_mark < -0.2
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 1
+expect_value mesh_state_hash == $one
+key ctrl+shift+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $two
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# A third over the second. Save behind them: the file has all three.
+remember behind_shown before
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.56 0.45 0.49 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+view_drag 0.44 0.53 0.38 0.46 0.3
+view_drag 0.47 0.47 0.47 0.38 0.3
+wait 0.2
+expect_value behind_on == 1
+expect_value behind_shown == $before+2
+run save_project path=second_drag.sfproj
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 3
+expect_value mesh_state_hash == $three
+snapshot
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+expect_value moved_exact > 100
+
+# Begun in a view turned meanwhile.
+view_drag 0.40 0.56 0.45 0.49 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+camera 30 12
+wait 0.3
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash turned
+mark_view
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+camera 0 0
+wait 0.3
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.56 0.45 0.49 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+camera 30 12
+wait 0.3
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait 0.2
+expect_value behind_on == 1
+expect_value view_vs_mark < 0.15
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $turned
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+camera 0 0
+wait 0.3
+
+# What is not shown, and comes out the same: switched off; beside the model; another brush; a card with room for one drag's places only.
+env SF_MOVE_BEHIND 0
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.56 0.45 0.49 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait 0.2
+expect_value behind_on == 0
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $two
+env SF_MOVE_BEHIND 1
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.56 0.45 0.49 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+click "Standard##brush.standard"
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait 0.2
+expect_value behind_on == 0
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+expect_value mesh_state_hash != $two
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $one
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+click "KelvinGrab##brush.kelvingrab"
+brush_size 90
+env SF_CARD_ALL_MB 250
+wait 1.5
+wait_value card_room_wanted == 0 30
+expect_value card_room_mb > 0
+expect_value card_beside_mb == 0
+env SF_MOVE_LAY_MS held
+view_drag 0.40 0.56 0.45 0.49 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+view_drag 0.44 0.53 0.38 0.46 0.3
+wait 0.2
+expect_value behind_on == 0
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $two
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
