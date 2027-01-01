@@ -663,7 +663,7 @@ tagline: Move with symmetry stays responsive again, even with a big brush.
 highlight: Move with symmetry no longer freezes with Front faces only and a big brush
 highlight: Duplicate several Parts, whole folders, or a piece with the Gizmo (requested by a member)
 title: Move no longer freezes
-line: Move with X symmetry, Front faces only and a big brush could freeze SculptForge and fill the memory near the edge of the model. It now stays responsive. Thanks _wacom on Discord for the report.
+line: Move with X symmetry, Front faces only and a big brush could freeze SculptForge and fill the memory near the edge of the model. It now stays responsive. Thanks to a member on Discord for the report.
 action: guide:sculpting.md#auto-masking
 ```
 
@@ -1041,7 +1041,7 @@ line: Tool > Reshape > Noise > Make Noise adds Bumps, Ridges, Cells or a tiled a
 action: guide:sculpting.md#noise
 ```
 
-- **Auto-masking** (**Sculpt > Brush > Auto-masking**): keeps each brush to the surface you want, without painting a mask: back faces, cavities (or ridges), the face group where the stroke begins, the connected surface, or the view angle, each with its own strength and curve. Every brush keeps its own. Requested by foirgairwolf; the Mask brush takes them too, reported by _wacom.
+- **Auto-masking** (**Sculpt > Brush > Auto-masking**): keeps each brush to the surface you want, without painting a mask: back faces, cavities (or ridges), the face group where the stroke begins, the connected surface, or the view angle, each with its own strength and curve. Every brush keeps its own. Requested by foirgairwolf; the Mask brush takes them too, reported by a member.
 - **Freeze Levels**: change the base of a Part with subdivision levels (remesh it, edit its polygons) and **Unfreeze Levels** puts the sculpted detail back on new levels (**Tool > Geometry**, Levels).
 - **Noise** (**Tool > Reshape > Noise > Make Noise**): Bumps, Ridges, Cells or a tiled alpha over the whole Part, with a curve, a live preview that changes nothing until **Apply**, **Mask** and **Unmask by noise**, and presets you can save in the Library. Works on micro levels too.
 - **Watch a USD file** (**File > Watch USD file...**): opens a USD file as Parts and reloads them each time the file is saved again, so a scene from another program stays in step while you sculpt. A Part you changed here asks first.
@@ -1110,12 +1110,12 @@ action: guide:navigation.md#fly-through-the-scene
 - **Custom colours** (**Edit > Preferences > Interface > Look**): pick an accent, a panel and a text colour of your own, in any look and either layout, with a warning when they fall below WCAG AA contrast.
 - **Fold guides** (**Tool > Cloth**): draw curves on a cloth Part and the Cloth brush and Drape fold the fabric along them.
 - **Stored Masks** (**Tool > Stored Masks**): keep masks by name, load them back with Replace, Union, Intersect or Subtract, merge several into one, flatten soft edges, reorder, delete or wipe them.
-- **Visible surface only** (**Sculpt > Brush**, off at first): a brush moves only the surface you can see, so a stroke across an eye or the mouth no longer reaches the hidden inside of the opening. Requested by _wacom.
+- **Visible surface only** (**Sculpt > Brush**, off at first): a brush moves only the surface you can see, so a stroke across an eye or the mouth no longer reaches the hidden inside of the opening. Requested by a member.
 - **Mask strokes follow the stroke type and the alpha**: <kbd>Ctrl</kbd>+drag with Drag Stamp, Slide Stamp, Spray or Lazy Stroke masks the way those sculpt, and the brush's alpha shapes the mask.
 - **View Figure** can be the head, a built-in skull or your own model: **Draw > Camera > View Figure**.
 - **File > Export FBX...** saves the visible Parts as a plain FBX with no LOD copies, so the file stays small, and **File > Active Part only** makes every export write just the Part you're on.
 - **Screencast keys** (**Sculpt > Draw & Tablet > Camera**): the keys, mouse buttons and pen buttons you press show in a corner of the canvas, for talks and tutorials.
-- **Frame, edge to edge**: press <kbd>F</kbd> a second time and the model fills the view, fitted by its outline on screen. Requested by _wacom.
+- **Frame, edge to edge**: press <kbd>F</kbd> a second time and the model fills the view, fitted by its outline on screen. Requested by a member.
 - **Hide any shelf, any combination**: <kbd>Tab</kbd> over a shelf hides that shelf alone; a small tab on the canvas edge, or **Edit > Preferences**, brings each back. Thanks to ebarranco (#169).
 - **Tooltips show the key**: hover Size, Intensity, Falloff or any button and its tooltip names the key, like "Size (S)", following your own bindings. Thanks to DorienG.
 - **Quad start sphere**: new scenes start with an even quad sphere instead of a triangle ball, so strokes no longer spike at its poles. Requested by @SonicBlue555 (#212).
