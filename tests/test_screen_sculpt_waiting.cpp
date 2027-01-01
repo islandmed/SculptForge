@@ -136,7 +136,7 @@ void waitingIsTheDabs(BrushType brush, bool ortho, float focal, bool invert, boo
         ScreenSculpt::waitedMove(w, p, n);
         jump = std::max(jump, glm::distance(p, done.positions[i]) * px);
     }
-    std::printf("    at most %.4f px from the laid mesh%s\n", double(jump), late ? " (KNOWN: the list of twins came after the press)" : "");
+    std::printf("    at most %.4f px from the laid mesh%s\n", double(jump), late ? " (KNOWN: the list of twins came after the press, and not done again)" : "");
     CHECK(jump < (late ? 3.0f : 0.05f));
     CHECK(top > 1.0f);
     CHECK(worst < 0.02f);
@@ -317,7 +317,8 @@ TEST(screen_sculpt_waiting_strokes_move_the_mesh_by_their_dabs_mirrored) {
     waitingIsTheDabs(BrushType::Clay, false, 0.0f, false, true, true);
 }
 
-// KNOWN: pressed before the mesh's list of twins was there, a mirrored stroke gets its planes anew when it is laid, so the mesh ends a little beside the picture.
+// KNOWN: pressed before the mesh's list of twins was there, a mirrored stroke gets its planes anew when it is laid as it is, so the mesh ends a little beside the picture.
+// The app does such a stroke again with the list first (screen_sculpt_a_mirrored_stroke_begun_before_its_twins_is_done_again_with_them).
 TEST(screen_sculpt_a_mirrored_stroke_begun_before_its_twins_lands_near_its_picture) {
     for (BrushType b : {BrushType::Standard, BrushType::Clay, BrushType::Trim, BrushType::SharpCrease}) waitingIsTheDabs(b, false, 0.0f, false, false, true, true);
 }

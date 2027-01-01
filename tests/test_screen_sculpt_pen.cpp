@@ -162,19 +162,64 @@ std::vector<PathDab> path(const std::vector<Sample>& s, float spacing, int parts
     return out;
 }
 
-// As the app feeds it: the pen's path in fixed parts of the usual spacing, five a step (App::pictureParts).
-size_t follow(ScreenSculpt& pic, BrushType brush, const std::vector<PathDab>& way) {
-    size_t on = 0;
+// As the app feeds it: the pen's path in fixed parts of the usual spacing (App::pictureParts). frame: so many wait, are run as the app takes them from its
+// queue (the parts folded, DabQueue::popFolded) and a frame is drawn; 0: each by itself, no frame.
+size_t follow(ScreenSculpt& pic, BrushType brush, const std::vector<PathDab>& way, size_t frame = 0) {
+    size_t on = 0, folded = 0;
+    DabQueue waiting;
     for (size_t i = 0; i < way.size(); ++i) {
-        ScreenSculpt::Dab d = at(brush, way[i]);
-        d.share = way[i].share;
-        on += pic.pen(d);
+        waiting.push(way[i]);
+        if (frame && (i + 1) % frame && i + 1 < way.size()) continue;
+        while (!waiting.empty()) {
+            const PathDab p = frame ? waiting.popFolded(folded) : waiting.pop();
+            ScreenSculpt::Dab d = at(brush, p);
+            d.share = p.share;
+            on += pic.pen(d);
+        }
+        if (frame) pic.takeChanged();
     }
     pic.lift();
     return on;
 }
 
 } // namespace
+
+// However many parts a step is fed in, the dabs the mesh gets and the picture left at the lift are those of five parts, to the bit: pressure that rises and
+// falls, a bend, a turn straight back, frames drawn between, parts folded as the app folds those that wait.
+TEST(screen_sculpt_more_parts_of_a_step_change_no_bit) {
+    const ScreenSculpt::View v = view();
+    const std::vector<float> depth = waves(v);
+    std::vector<Sample> turned = bend(161);
+    for (int i = 1; i <= 40; ++i) turned.push_back({turned[size_t(161 - i)].x, turned[size_t(161 - i)].y, 1.0f - 0.02f * float(i)});
+    CHECK(picturePartsOf(kSpacing) > 5);
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Flatten, BrushType::Crease})
+        for (const std::vector<Sample>& s : {bend(701), bend(10), turned}) {
+            ScreenSculpt five;
+            CHECK(five.begin(v, depth));
+            follow(five, brush, path(s, kSpacing, 5));
+            const auto a = five.onMesh(nullptr, nullptr);
+            CHECK(!a.empty());
+            for (const int parts : {picturePartsOf(kSpacing), 64, 256})
+              for (const size_t frame : {size_t(1), size_t(3), size_t(1000)}) {
+                ScreenSculpt many;
+                CHECK(many.begin(v, depth));
+                follow(many, brush, path(s, kSpacing, parts), frame);
+                const auto b = many.onMesh(nullptr, nullptr);
+                CHECK(a.size() == b.size());
+                size_t other = 0;
+                for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) {
+                    const PlaneKernel &p = a[i].kernel, &q = b[i].kernel;
+                    other += p.center != q.center || p.areaNormal != q.areaNormal || p.areaCenter != q.areaCenter || p.strokeDir != q.strokeDir || p.r != q.r ||
+                             p.s != q.s || p.sign != q.sign || a[i].share != b[i].share;
+                }
+                CHECK(other == 0);
+                CHECK(std::equal(five.moved().begin(), five.moved().end(), many.moved().begin(), many.moved().end()));
+                CHECK(std::equal(five.depths().begin(), five.depths().end(), many.depths().begin(), many.depths().end()));
+                CHECK(std::equal(five.kept().begin(), five.kept().end(), many.kept().begin(), many.kept().end()));
+                if (other) std::printf("  %s, %d parts: %zu of %zu dabs are not five parts'\n", brushName(brush), parts, other, a.size());
+            }
+        }
+}
 
 TEST(screen_sculpt_on_a_bend_the_pens_dabs_are_those_of_the_brush_on_the_mesh) {
     const ScreenSculpt::View v = view();
@@ -186,7 +231,7 @@ TEST(screen_sculpt_on_a_bend_the_pens_dabs_are_those_of_the_brush_on_the_mesh) {
             ScreenSculpt mine, today;
             CHECK(mine.begin(v, depth));
             CHECK(today.begin(v, depth));
-            follow(mine, brush, path(s, kSpacing, 5));
+            follow(mine, brush, path(s, kSpacing, picturePartsOf(kSpacing)));
             for (const PathDab& p : path(s, kSpacing)) CHECK(today.dab(at(brush, p))); // (App::strokeTo's spacing for the brush on the mesh)
             const auto a = mine.onMesh(nullptr, nullptr), b = today.onMesh(nullptr, nullptr);
             if (most.empty()) most = a;
@@ -224,7 +269,7 @@ TEST(screen_sculpt_a_press_beside_the_model_begins_where_the_pen_comes_onto_it) 
     CHECK(!mine.pen(at(BrushType::Clay, path(s, kSpacing)[0]))); // (no surface under the brush, and nothing laid)
     CHECK(mine.dabs() == 0);
     mine.lift();
-    const std::vector<PathDab> fine = path(s, kSpacing, 5);
+    const std::vector<PathDab> fine = path(s, kSpacing, picturePartsOf(kSpacing));
     const size_t on = follow(mine, BrushType::Clay, fine);
     CHECK(on > 0 && on < fine.size());
     for (const PathDab& p : path(s, kSpacing)) today.dab(at(BrushType::Clay, p));
@@ -232,4 +277,13 @@ TEST(screen_sculpt_a_press_beside_the_model_begins_where_the_pen_comes_onto_it) 
     std::printf("  beside the model: %zu dabs, today %zu\n", a.size(), b.size());
     CHECK(a.size() == b.size() && !a.empty());
     for (size_t i = 0; i < a.size() && i < b.size(); ++i) CHECK(glm::distance(a[i].kernel.center, b[i].kernel.center) < 0.05f * b[i].kernel.r);
+    // Parts folded on the way onto the model (fewer looks there): the same dabs, the first one in the same place, to the bit.
+    for (const size_t frame : {size_t(3), size_t(1000)}) {
+        ScreenSculpt folded;
+        CHECK(folded.begin(v, depth));
+        follow(folded, BrushType::Clay, fine, frame);
+        const auto c = folded.onMesh(nullptr, nullptr);
+        CHECK(c.size() == a.size());
+        for (size_t i = 0; i < std::min(a.size(), c.size()); ++i) CHECK(a[i].kernel.center == c[i].kernel.center && a[i].kernel.r == c[i].kernel.r && a[i].kernel.s == c[i].kernel.s);
+    }
 }
