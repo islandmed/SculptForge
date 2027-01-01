@@ -144,6 +144,10 @@ touch_tap "File##menu.file"
 wait 0.5
 expect_value dropdown_open == 1
 expect_value "item_x:File##section.file" >= 0
+expect_value "item_h:New Sphere##file.new_sphere" >= 88 # (a tablet: the compact menu, tablet_file_menu.sfui)
+expect_value "item_h:New Sphere##file.new_sphere" <= 104
+expect "Export##file.export_menu"
+expect_value clipped_labels == 0
 shot tablet_file
 android_back
 wait 0.3
@@ -156,6 +160,7 @@ touch_tap "File##menu.file"
 wait 0.5
 expect_value dropdown_open == 1
 expect_value "item_x:File##section.file" >= 0
+expect "Export##file.export_menu"
 shot foldable_file
 android_back
 wait 0.3
