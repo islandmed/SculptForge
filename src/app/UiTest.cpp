@@ -429,6 +429,8 @@
 //                            motion and pressure, as a pen resting its tip on the tablet
 //   pen_press U V [P]        the pen moves to a point on the model and touches down (pressure P, default 0.5), and
 //                            stays down until pen_lift
+//   pen_press U V P land     the same as a pen without hover lands (an Apple Pencil on most iPads): its first motion there and the
+//                            touch come in one frame, straight from wherever it lifted last
 //   pen_sample U V P         one sample of the touching pen: its motion to a point on the model, then pressure P
 //                            (SDL's order on every platform)
 //   pen_lift                 the touching pen lifts
@@ -7984,11 +7986,21 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::PenPress: {
         if (!need(2)) return false;
         const float u = num(1, 0.5f), v = num(2, 0.5f), pressure = num(3, 0.5f);
-        run([this, u, v] {
+        const bool land = std::find(w.begin() + 3, w.end(), "land") != w.end();
+        run([this, u, v, land, pressure] {
             if (!penIn_) penProximity(true);
             const ImVec2 p = onModel(u, v);
             penMove(p.x, p.y);
+            if (!land) return;
+            penTouch(true, false);
+            penPressure(pressure);
+            penPressed_ = true;
+            penBoxFrozen_ = true;
         });
+        if (land) {
+            wait(0.1f);
+            break;
+        }
         wait(0.05f); // (the panels let go of the pointer first: ImGui's WantCaptureMouse is a frame behind)
         run([this, pressure] {
             penTouch(true, false);

@@ -1,0 +1,82 @@
+# A pen without hover (an Apple Pencil on most iPads) lifts from a panel and lands on the model in one go: its motion and its
+# touch arrive in the same frame, so what the panels knew of the pointer was still the panel. That first press was dropped:
+# after a colour was picked the first stroke did nothing (owner, iPad, 01-01). pen_press ... land is that press.
+run ui_look look=classic layout=classic
+wait 0.2
+run new_sphere subdivisions=5
+run set_color color=ff0000
+action draw.paint
+expect_value paint_mode == 1
+key f
+wait 0.3
+
+# The left shelf's second colour, tapped with the pen; then one stroke: it paints.
+pen_tap "##secondary"
+pen_tap "##secondary"
+expect_value popups_open == 0
+remember undo_steps u0
+remember paint_mean_g g0
+pen_press 0.40 0.50 0.8 land
+pen_sample 0.50 0.50 0.8
+pen_sample 0.60 0.50 0.8
+pen_lift
+expect_value undo_steps == $u0+1
+expect_value paint_mean_g < $g0
+shot shelf-colour-one-stroke
+key ctrl+z
+
+# The Color menu open, its button tapped with the pen; the press on the model closes the menu and is the stroke too.
+action draw.paint
+expect_value paint_mode == 0
+click "Color##palette.color"
+expect_value dropdown_open == 1
+pen_tap "Vertex Paint & Materials/Paint brush (P)"
+expect_value paint_mode == 1
+expect_value dropdown_open == 1
+remember undo_steps u1
+remember paint_mean_g g1
+pen_press 0.40 0.60 0.8 land
+pen_sample 0.50 0.60 0.8
+pen_sample 0.60 0.60 0.8
+pen_lift
+expect_value dropdown_open == 0
+expect_value undo_steps == $u1+1
+expect_value paint_mean_g < $g1
+shot menu-colour-one-stroke
+key ctrl+z
+action draw.paint
+
+# Not only colours: a brush tapped, then the first sculpting stroke.
+expect_value paint_mode == 0
+pen_tap "Clay##brush.clay"
+expect_value brush_type == 1
+snapshot
+remember undo_steps u2
+pen_press 0.40 0.45 0.8 land
+pen_sample 0.50 0.45 0.8
+pen_sample 0.60 0.45 0.8
+pen_lift
+expect_value undo_steps == $u2+1
+expect_value moved_sum > 0
+key ctrl+z
+
+# A context menu keeps its rule (#210): the press beside it only closes it, and the next one is a stroke.
+run part_rename to=Body
+right_click "Parts/Body"
+expect_value popups_open == 1
+remember undo_steps u3
+pen_press 0.50 0.50 0.8 land
+pen_lift
+expect_value popups_open == 0
+expect_value undo_steps == $u3
+pen_press 0.40 0.50 0.8 land
+pen_sample 0.55 0.50 0.8
+pen_lift
+expect_value undo_steps == $u3+1
+key ctrl+z
+
+# A pen that lands on a panel is still the panel's: no stroke.
+remember undo_steps u4
+pen_tap "Standard##brush.standard"
+expect_value brush_type == 0
+expect_value undo_steps == $u4
