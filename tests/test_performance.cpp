@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <stdexcept>
 #include <thread>
@@ -115,6 +116,55 @@ TEST(thread_pool_runs_every_job_once) {
     std::thread::id where;
     poolFor(10, [&](size_t, size_t) { where = std::this_thread::get_id(); }, 4096);
     CHECK(where == std::this_thread::get_id());
+}
+
+// A long run that meets a short one of another thread goes on alone only until that one is over (a packing at the pen's lift took 6 times as long).
+TEST(thread_pool_taken_at_the_start_helps_with_the_rest) {
+    ThreadPool pool(4);
+    std::atomic<bool> held{false}, letGo{false}, over{false};
+    std::thread other([&] {
+        pool.run(2, [&](size_t) {
+            held = true;
+            while (!letGo) std::this_thread::yield();
+        });
+        over = true;
+    });
+    while (!held) std::this_thread::yield();
+    const size_t before = ThreadPool::takenHere();
+    constexpr size_t n = 200;
+    std::vector<std::atomic<int>> ran(n);
+    std::atomic<size_t> byOthers{0};
+    const std::thread::id me = std::this_thread::get_id();
+    pool.run(n, [&](size_t i) {
+        ++ran[i];
+        if (std::this_thread::get_id() != me) ++byOthers;
+        if (i < 3) CHECK(std::this_thread::get_id() == me); // (the pool is held: these are done here)
+        if (i == 2) {
+            letGo = true;
+            while (!over) std::this_thread::yield();
+        }
+        if (i > 2) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    });
+    other.join();
+    bool once = true;
+    for (const auto& r : ran) once &= r == 1;
+    CHECK(once);
+    CHECK(byOthers > 0);
+    CHECK(ThreadPool::takenHere() == before); // (only a run done alone to its end counts)
+    // Held to the end: all of it here, and counted.
+    held = letGo = false;
+    std::thread third([&] {
+        pool.run(2, [&](size_t) {
+            held = true;
+            while (!letGo) std::this_thread::yield();
+        });
+    });
+    while (!held) std::this_thread::yield();
+    size_t here = 0;
+    pool.run(10, [&](size_t) { here += std::this_thread::get_id() == me; });
+    CHECK(here == 10 && ThreadPool::takenHere() == before + 1);
+    letGo = true;
+    third.join();
 }
 
 // A job that throws (on the calling thread or a worker): the exception comes out of poolFor once the workers have

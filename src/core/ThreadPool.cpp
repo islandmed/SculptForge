@@ -171,9 +171,17 @@ void ThreadPool::run(size_t count, const std::function<void(size_t)>& job) {
     if (count == 0) return;
     std::unique_lock runLock(runMutex_, std::defer_lock);
     const bool alone = count == 1 || workers_.empty() || serial_ || insidePoolJob;
-    if (alone || !runLock.try_lock()) {
-        if (!alone) ++takenHere();
-        for (size_t i = 0; i < count; ++i) job(i);
+    size_t first = 0; // (the jobs before it are done)
+    if (alone) {
+        for (; first < count; ++first) job(first);
+        return;
+    }
+    // Taken: one job here, then asked again. What holds it is mostly a frame's short run; a packing of 88 MB that met one went
+    // on alone to its end, 830 ms in place of 140.
+    while (!runLock.try_lock()) {
+        job(first);
+        if (++first < count) continue;
+        ++takenHere();
         return;
     }
     running_.store(true, std::memory_order_relaxed);
@@ -181,6 +189,7 @@ void ThreadPool::run(size_t count, const std::function<void(size_t)>& job) {
     Run run;
     run.job = &job;
     run.count = count;
+    run.next = run.finished = first;
     {
         std::lock_guard lock(mutex_);
         current_ = &run;
