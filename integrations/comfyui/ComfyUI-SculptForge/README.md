@@ -1,3 +1,5 @@
+<img src="icon.png" width="96" alt="SculptForge">
+
 # ComfyUI-SculptForge
 
 3D mesh nodes for [ComfyUI](https://github.com/comfyanonymous/ComfyUI): remesh, decimate, LOD chains and export to
