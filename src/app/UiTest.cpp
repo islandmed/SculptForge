@@ -108,7 +108,8 @@
 //   member_card restart              the next start: the update moment (owed since the appeal) and the appeal check again
 //   member_card MOMENT [days=N] [sculpt_seconds=S]   a good moment for the small membership card (sculpted, render,
 //                            updated, challenge, none); member_sign_in ok|fail ends the GitHub sign-in it started
-//   wait SECONDS / wait_idle [TIMEOUT] (AI requests, thumbnails, update checks and other background jobs) / wait_for LABEL [TIMEOUT]
+//   hold_busy NAME (the test of wait_idle's own message: that entry of App::backgroundBusy says busy from here on)
+//   wait SECONDS / wait_idle [TIMEOUT] (AI requests, thumbnails, update checks and other background jobs; a failure names those that still run) / wait_for LABEL [TIMEOUT]
 //   watch_layout S           for S seconds of frames count the frames My Panel's rects (labelled items, its windows) differ from the frame before
 //                            (layout_flips) and the frames equal to two frames ago (layout_pingpong); layout_variants / layout_frames; a flip is logged
 //   mypanel_resize DX DY [SECONDS] [keep] / resize_window "NAME" DX DY [SECONDS] [keep]   drag the key window's corner / any window's (ImGui name)
@@ -878,6 +879,30 @@ void Demo::fail(int line, const std::string& message) {
     // The frame loop still renders one more frame, so the failure screenshot shows the state.
 }
 
+void Demo::noteBusy() {
+    std::vector<const char*> names;
+    app_.backgroundBusy(true, &names);
+    const auto now = std::chrono::steady_clock::now();
+    decltype(busySince_) next;
+    for (const char* n : names) {
+        const auto was = std::find_if(busySince_.begin(), busySince_.end(), [&](const auto& b) { return std::strcmp(b.first, n) == 0; });
+        next.emplace_back(n, was != busySince_.end() ? was->second : now);
+    }
+    busySince_ = std::move(next);
+}
+
+std::string Demo::busyText() const {
+    std::string s;
+    const auto now = std::chrono::steady_clock::now();
+    for (const auto& [name, since] : busySince_) {
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%s%s for %.1f s", s.empty() ? "" : ", ", name, std::chrono::duration<double>(now - since).count());
+        s += buf;
+        if (std::strcmp(name, "thumbnails") == 0) s += " (" + app_.thumbs_.workLeft() + ")";
+    }
+    return s.empty() ? "nothing any more" : s;
+}
+
 bool Demo::attachVirtualSpaceMouse() {
     if (virtualSpaceMouse_) return true;
     SDL_VirtualJoystickDesc desc;
@@ -1154,7 +1179,9 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(PictureWeights::most()) / double(std::max<size_t>(app_.doc_.mesh.vertexCount(), 1) * sizeof(float));
     if (name == "picture_strokes_before") return app_.pictureWhy_.empty() ? 0.0 : 1.0; // the last stroke on a heavy model went the way it did before
     if (name == "picture_press_twins") return double(app_.pictureTwinPresses_); // presses of mirrored strokes that had the mirrored points' list
+    if (name == "picture_twins_ready") return app_.pictureStrokes_.empty() && !app_.solverBusy() && app_.pictureTwins_ && app_.pictureTwinsAt_ == app_.doc_.mesh.changeStamp ? 1.0 : 0.0; // that list is there, of the mesh as it stands
     if (name == "picture_strokes_laid") return double(app_.pictureLaid_); // painted on the picture and on the mesh now, since the start
+    if (name == "picture_strokes_redone") return double(app_.pictureRedone_); // ... of them, those done again on the mesh at the lay
     if (name == "clay_deep_picture") return double(app_.pictureKeptDeep_); // points of the last stroke laid that Clay found far below its plane and weighs by where: a stroke of the picture
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
     if (name == "dabs_thinned") return double(app_.dabsThinned_); // dabs the brush on the mesh left out to keep up with the pointer, since the start
@@ -4205,7 +4232,7 @@ enum class StepVerb { None,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppDestroyed, AutosaveMinutes, AppTick, AppFinish, AppAskQuit, DabHang, SaveThen, EndStrokeAsPanel, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, TwoKeyShortcuts, InputStyle, SetNavDrag, SetLeftHanded, Restart, RestartBrushes,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
-    WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
+    WaitIdle, HoldBusy, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, PenDistance, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
@@ -4320,7 +4347,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"mypanel_resize", StepVerb::MyPanelResize},
         {"resize_window", StepVerb::ResizeWindow},
         {"mypanel_fill", StepVerb::MyPanelFill},
-        {"wait_idle", StepVerb::WaitIdle},
+        {"wait_idle", StepVerb::WaitIdle}, {"hold_busy", StepVerb::HoldBusy},
         {"wait_for", StepVerb::WaitFor},
         {"wait_file", StepVerb::WaitFile},
         {"expect", StepVerb::Expect}, {"expect_not", StepVerb::Expect},
@@ -6903,19 +6930,41 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::HoldBusy: { // hold_busy NAME: that entry of App::backgroundBusy says busy from here on
+        if (!need(1)) return false;
+        steps_.push_back([this, line, name = restOf(lineText_, 1)](float) {
+            static std::string held; // (App keeps the pointer)
+            held = name;
+            app_.busyHeld_ = held.c_str();
+            std::vector<const char*> names;
+            app_.backgroundBusy(true, &names);
+            if (std::none_of(names.begin(), names.end(), [&](const char* n) { return held == n; }))
+                fail(line, "hold_busy: no background job is called \"" + name + "\"");
+            return true;
+        });
+        break;
+    }
     case StepVerb::WaitIdle: {
         const float timeout = num(1, 120.0f);
         // Idle for several frames in a row: work is often only requested by the frame after an input (a
         // double-clicked Library folder is listed when the strip next draws), and a single idle frame in
         // between let the test run on before it started (ui_Library failed that way under a loaded ctest -j).
         auto idleFrames = std::make_shared<int>(0);
-        steps_.push_back([this, line, timeout, idleFrames](float t) {
+        auto from = std::make_shared<std::pair<int, Uint64>>(); // frames and real time of this wait: t is the script's clock, 1/60 s a frame
+        steps_.push_back([this, line, timeout, idleFrames, from](float t) {
+            if (t == 0.0f) *from = {0, SDL_GetTicksNS()};
+            ++from->first;
             const bool idle = !app_.backgroundBusy(); // (the same list keeps the app's loop drawing, #14)
             *idleFrames = idle ? *idleFrames + 1 : 0;
             if (*idleFrames >= 4) return true;
             if (idle) return false;
             SDL_Delay(10); // real work runs in real time
-            if (t > timeout) fail(line, "still busy after " + number(timeout) + " s");
+            if (t > timeout) {
+                char real[64];
+                std::snprintf(real, sizeof real, " (%d frames, %.1f s by the clock): ", from->first, double(SDL_GetTicksNS() - from->second) * 1e-9);
+                noteBusy(); // (as it is now, not as the frame began)
+                fail(line, "still busy after " + number(timeout) + " s" + real + busyText());
+            }
             return t > timeout;
         });
         wait(0.2f); // let the app pick up the results
@@ -8864,7 +8913,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "key_up", "key_repeat", "hold", "stroke", "stroke_synth", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
                 "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "camera_target", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
-                "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
+                "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "hold_busy", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
                 "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
             // (lets a held stroke go, or a stage of its laying; no other variable: a take can't lift what it is refused)

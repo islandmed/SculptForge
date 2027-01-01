@@ -59,8 +59,11 @@ public:
     bool dabsFailed() const { return neverByDabs_ || surface_.failed(); } // this card can't move a picture by the dabs: for good
     // Its programs before the first press needs them, in kAheadParts pieces (each can take a long frame), the last one a tiny stroke on nothing.
     static constexpr int kAheadParts = PictureSurface::kPrograms + 2;
+    static constexpr int kMaskedPart = kAheadParts; // one more, on a model with a mask: no press waits for it
     void hand();         // its programs to the driver, nothing asked back
     bool handed() const; // ... and it is done with them
+    void handMasked() { surface_.handMasked(); }
+    bool maskedHanded() const { return surface_.maskedHanded(); }
     void ahead(int part, const PictureSurface::Look& look);
     // Keeps the view of `drawFbo` (its depth) and `resolveFbo` (its colour), and reads the depths of `rect` (x, y, w, h).
     // `facts`, if any, draws the Part under the brush into the bound target (the mesh shader's FACTS); the depths are its own then.
