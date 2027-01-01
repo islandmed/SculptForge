@@ -364,7 +364,11 @@ bool App::screenFirstAheadBegin(bool again) {
     static const int asked = [] { const char* v = std::getenv("SF_PICTURE_LAY_AHEAD_THREADS"); return v ? std::atoi(v) : 0; }(); // (to measure)
     constexpr size_t kLeast = size_t(2) << 30; // free, or none of it
     if (const size_t free = availableMemoryBytesCached(); off || (free && free < kLeast)) return false;
-    if (!pictureAhead_) pictureAhead_ = std::make_unique<LayAheadWorker>(asked > 0 ? asked : LayAheadWorker::threadsFor(ThreadPool::shared().threads()));
+    constexpr int kTrailing = 0; // threads kept while the pen trails
+    if (!pictureAhead_) {
+        const int frame = ThreadPool::shared().threads();
+        pictureAhead_ = std::make_unique<LayAheadWorker>(asked > 0 ? asked : LayAheadWorker::threadsFor(frame), frame, kTrailing);
+    }
     LayAheadWorker::Stroke s;
     s.held = picture_, s.mesh = &doc_.mesh;
     s.image = picture_->pic.image(); // (as long as picture_; done again it has the same)
@@ -1041,7 +1045,7 @@ void App::screenFirstLay(PictureStroke& p) {
     if (ahead || anew) {
         pictureAheadUsed_ += fits, pictureAgainAhead_ += fits && againAhead > 0;
         const LayAheadWorker::Figures f = pictureAhead_->figures();
-        SDL_Log("picture stroke: laid ahead: %zu of %zu dabs in %zu batches, %.1f ms, the longest %.1f, %.0f MB; %zu done again beside the pen, %.1f ms of it%s", f.dabs, pic.dabs(), f.batches, f.ms, f.longest, double(f.bytes) * 1e-6, againAhead, f.again, fits ? "" : ", not used");
+        SDL_Log("picture stroke: laid ahead: %zu of %zu dabs in %zu batches, %.1f ms, the longest %.1f, %.0f MB; %zu done again beside the pen, %.1f ms of it, %.1f ms waited for the batch in hand%s", f.dabs, pic.dabs(), f.batches, f.ms, f.longest, double(f.bytes) * 1e-6, againAhead, f.again, f.waited, fits ? "" : ", not used");
     }
     pictureScratch_.stopped = {};
     pictureKeptDeep_ = pic.keptDeep();

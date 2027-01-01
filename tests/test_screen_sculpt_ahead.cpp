@@ -1036,3 +1036,39 @@ TEST(screen_sculpt_a_stroke_is_laid_ahead_the_same_while_its_grid_is_handed_on) 
     }
     ScreenSculpt::handOn = was;
 }
+
+// The pen trails: the thread takes no further block till it doesn't, or somebody wants the stroke, and then with all its threads. What comes of it is the same to the bit.
+TEST(screen_sculpt_laying_ahead_gives_way_while_the_pen_trails) {
+    const Ball ball;
+    for (const int threads : {1, 2, 8}) {
+        const auto s = std::make_shared<Stroke>(ball, Way{"", BrushType::Clay});
+        LayAheadWorker worker(threads, 8, threads == 2 ? 1 : 0); // (one of them keeps one thread)
+        LayAheadWorker::Stroke w;
+        w.held = s, w.mesh = &s->mesh, w.scratch = s->scratch, w.shows = true;
+        CHECK(worker.begin(w));
+        for (size_t k = 0; k < s->all.size(); ++k) {
+            worker.trails(k % 7 < 4);
+            worker.feed(s.get(), {s->all[k]});
+            if (k % 16 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        worker.trails(true); // (taken while it trails: nothing holds take() up)
+        LayAhead* const laid = worker.take(s.get());
+        std::vector<uint32_t> p;
+        std::vector<glm::vec3> m;
+        s->pic.lay(s->mesh, s->scratch, p, m, laid);
+        CHECK(p == s->points && m == s->moves);
+        worker.rest(s.get());
+        // Trailing from the start, no thread kept: nothing is laid, and drop() and the end come back all the same.
+        CHECK(worker.begin(w));
+        worker.trails(true);
+        worker.feed(s.get(), s->all);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        CHECK(threads == 2 || worker.figures().batches == 0);
+        if (threads != 8) {
+            worker.drop(s.get());
+            CHECK(worker.fed(s.get()) == 0 && worker.begin(w));
+            worker.trails(true);
+            worker.feed(s.get(), s->all);
+        }
+    } // (the last one still trails here)
+}

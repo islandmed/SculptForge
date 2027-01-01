@@ -4176,6 +4176,8 @@ void App::drainStrokeDabs(double budgetSeconds) {
         const bool hold = testPictureDabHold_ && budgetSeconds > 0.0; // (a UI test's: the last dab stays)
         while (!dabQueue_.empty() && !(hold && dabQueue_.atLastDab()) && (!placed || budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs))
             dabAt(dabQueue_.popFolded(folded)), ++placed;
+        // Dabs left waiting: the pen trails, and what is laid beside it gives way till it doesn't.
+        if (pictureAhead_) pictureAhead_->trails(!pictureLiftWaits_ && !hold && !dabQueue_.empty());
         dabsRun_.fetch_add(folded, std::memory_order_relaxed); // (folded into the ones run: accounted for)
         camera_ = now;
         pictureDrainWorstDabs_ = std::max(pictureDrainWorstDabs_, placed);

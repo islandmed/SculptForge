@@ -11,13 +11,22 @@
 
 namespace sf {
 
-LayAheadWorker::LayAheadWorker(int threads) : thread_([this, threads] { loop(threads); }) {}
+LayAheadWorker::LayAheadWorker(int threads, int all, int trailing)
+    : threads_(std::max(threads, 1)), all_(std::max(all, threads_)), trailing_(std::clamp(trailing, 0, threads_)), pool_(all_), thread_([this] { loop(); }) {
+    pool_.allow(threads_);
+}
+
+void LayAheadWorker::trails(bool behind) {
+    std::lock_guard lock(mutex_);
+    if (job_ && !job_->taken && !job_->stop) pool_.allow(behind ? trailing_ : threads_);
+}
 
 LayAheadWorker::~LayAheadWorker() {
     {
         std::lock_guard lock(mutex_);
         end_ = true;
         if (job_) job_->stop = true;
+        hurryUp();
     }
     work_.notify_all();
     thread_.join();
@@ -28,6 +37,7 @@ bool LayAheadWorker::begin(Stroke s) {
     if (job_ || !s.held || !s.mesh) return false;
     job_ = std::make_shared<Job>();
     job_->s = std::move(s);
+    pool_.allow(threads_);
     figures_ = {}, back_ = nullptr;
     work_.notify_all();
     return true;
@@ -84,13 +94,14 @@ void LayAheadWorker::leave() {
 
 void LayAheadWorker::stop(const void* held) {
     std::lock_guard lock(mutex_);
-    if (job_ && job_->s.held.get() == held) job_->stop = true;
+    if (job_ && job_->s.held.get() == held) job_->stop = true, hurryUp();
 }
 
 void LayAheadWorker::drop(const void* held) {
     std::unique_lock lock(mutex_);
     if (!job_ || job_->s.held.get() != held) return;
     job_->stop = true;
+    hurryUp();
     still_.wait(lock, [&] { return !job_->reading; });
     leave();
 }
@@ -105,6 +116,7 @@ const void* LayAheadWorker::dropReader() {
     if (!job_ || job_->taken || (job_->stop && !job_->reading)) return nullptr; // (taken: whoever lays it has the mesh)
     const void* const held = job_->s.held.get();
     job_->stop = true;
+    hurryUp();
     still_.wait(lock, [&] { return !job_->reading; });
     leave();
     return held;
@@ -114,7 +126,10 @@ LayAhead* LayAheadWorker::take(const void* held) {
     std::unique_lock lock(mutex_);
     if (!job_ || job_->s.held.get() != held) return nullptr;
     job_->taken = job_->hurry = true; // (hurry: no more dabs find their places here, all the threads are faster at it)
+    hurryUp();
+    const auto t0 = std::chrono::steady_clock::now();
     still_.wait(lock, [&] { return !job_->reading; });
+    figures_.waited = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (!job_->stop && job_->begun && job_->store.dabs() > 0) {
         job_->store.unshow();
         return &job_->store;
@@ -145,9 +160,8 @@ void LayAheadWorker::giveBack(std::function<void()> back) {
     work_.notify_all();
 }
 
-void LayAheadWorker::loop(int threads) {
-    ThreadPool own(std::max(threads, 1));
-    const PoolInstead instead(own);
+void LayAheadWorker::loop() {
+    const PoolInstead instead(pool_);
     std::unique_lock lock(mutex_);
     const auto next = [this] { return job_ && !job_->stop && !job_->taken && (!job_->begun || job_->dabs.size() > job_->store.dabs() || (job_->s.anew && job_->asked.size() > job_->done)); };
     for (;;) {

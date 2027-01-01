@@ -6,6 +6,7 @@
 
 #include "core/PictureMemory.h"
 #include "core/ScreenSculptAhead.h"
+#include "core/ThreadPool.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -20,14 +21,15 @@
 
 namespace sf {
 
-class ThreadPool;
-
 class LayAheadWorker {
 public:
     // Threads it may take on a computer whose frames use `frame` of them: half.
     static int threadsFor(int frame) { return frame > 3 ? frame / 2 : 1; }
 
-    explicit LayAheadWorker(int threads);
+    // `all`: the threads it has once the stroke is wanted (the lift); `trailing`: those it keeps while the pen trails. Less than 1: `threads`, and none.
+    explicit LayAheadWorker(int threads, int all = 0, int trailing = 0);
+    // The pen has dabs waiting: the stroke in hand gives way, between its blocks too, till it hasn't, or somebody waits for it (stop, drop, take).
+    void trails(bool behind);
     ~LayAheadWorker();
     LayAheadWorker(const LayAheadWorker&) = delete;
     LayAheadWorker& operator=(const LayAheadWorker&) = delete;
@@ -73,6 +75,7 @@ public:
         size_t batches = 0, dabs = 0, bytes = 0; // the most it held
         double again = 0.0; // ms of it finding their places anew
         double ms = 0.0, longest = 0.0;          // laying; one batch
+        double waited = 0.0;                     // ms take() waited for the batch in hand
         bool over = false;                       // the limit, or the account said no
         bool unshown = false;                    // the account was short: the pen was given nothing newer from then on
         LayAhead::Cost cost;
@@ -99,7 +102,8 @@ private:
         bool begun = false, reading = false, taken = false; // guarded by mutex_, as `dabs`
     };
     static constexpr size_t kAgain = 16; // of the dabs done again, at most in one go
-    void loop(int threads);
+    void loop();
+    void hurryUp() { pool_.allow(all_); } // (mutex_ held)
     void leave(); // job_ to the thread, which gives its memory back (mutex_ held)
 
     mutable std::mutex mutex_;
@@ -110,6 +114,8 @@ private:
     size_t owed_ = 0;
     std::function<void()> back_;
     bool end_ = false;
+    const int threads_, all_, trailing_;
+    ThreadPool pool_; // (of all_, threads_ of them at work while the stroke is drawn)
     std::thread thread_;
 };
 

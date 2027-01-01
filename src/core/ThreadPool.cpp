@@ -6,6 +6,7 @@
 #include <optional>
 #include <cerrno>
 #include <cstdlib>
+#include <utility>
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -60,10 +61,10 @@ bool drawingThreadFirst() {
 
 ThreadPool::ThreadPool(int threads, bool lower) {
     for (int i = 1; i < threads; ++i)
-        workers_.emplace_back([this, lower] {
+        workers_.emplace_back([this, lower, i] {
             std::optional<LowerThreadPriority> below;
             if (lower) below.emplace();
-            workerLoop();
+            workerLoop(i);
         });
 }
 
@@ -73,6 +74,7 @@ ThreadPool::~ThreadPool() {
         stop_ = true;
     }
     wake_.notify_all();
+    gate_.notify_all();
     for (auto& t : workers_) t.join();
 }
 
@@ -106,8 +108,6 @@ ThreadPool& ThreadPool::shared() {
     return pool;
 }
 
-// Runs jobs of `run` until none are left; returns how many this thread ran. A job's exception stays in run.error
-// and no further job starts: thrown through here, it left run() waiting for ever (its Run gone, workers still in it).
 PenFirst::PenFirst() { ++g_penFirst; }
 
 PenFirst::~PenFirst() {
@@ -124,27 +124,46 @@ void PenFirst::wait() {
     g_penDone.wait(lock, [] { return g_penFirst == 0; });
 }
 
-size_t ThreadPool::drain(Run& run) {
-    const bool wasInside = insidePoolJob;
-    insidePoolJob = true;
-    size_t ran = 0;
-    try {
-        for (;; ++ran) {
-            if (givesWay_) PenFirst::wait();
-            const size_t i = run.next.fetch_add(1);
-            if (i >= run.count) break;
-            (*run.job)(i);
-        }
-    } catch (...) {
-        run.next.store(run.count);
+// Runs jobs of `run` until none are left, and counts each as done by itself. A job's exception stays in run.error and no
+// further job starts (those count as done): thrown through here, it left run() waiting for ever.
+void ThreadPool::allow(int threads) {
+    {
         std::lock_guard lock(mutex_);
-        if (!run.error) run.error = std::current_exception();
+        allowed_ = threads;
     }
-    insidePoolJob = wasInside;
-    return ran;
+    gate_.notify_all();
 }
 
-void ThreadPool::workerLoop() {
+void ThreadPool::drain(Run& run, int number) {
+    const bool wasInside = insidePoolJob;
+    insidePoolJob = true;
+    for (;;) {
+        if (givesWay_) PenFirst::wait();
+        if (number >= allowed_.load(std::memory_order_relaxed)) { // (before a job is claimed: nobody waits for one of this thread's)
+            std::unique_lock lock(mutex_);
+            gate_.wait(lock, [&] { return stop_ || number < allowed_ || run.next.load() >= run.count; });
+        }
+        const size_t i = run.next.fetch_add(1);
+        if (i >= run.count) break;
+        size_t done = 1;
+        try {
+            (*run.job)(i);
+        } catch (...) {
+            const size_t unstarted = run.next.exchange(run.count);
+            if (unstarted < run.count) done += run.count - unstarted;
+            std::lock_guard lock(mutex_);
+            if (!run.error) run.error = std::current_exception();
+        }
+        if (run.finished.fetch_add(done) + done == run.count) {
+            std::lock_guard lock(mutex_); // (run() is either before its look at the count or asleep)
+            done_.notify_all();
+            gate_.notify_all(); // (the held ones have nothing left to wait for)
+        }
+    }
+    insidePoolJob = wasInside;
+}
+
+void ThreadPool::workerLoop(int number) {
     uint64_t seen = 0;
     std::unique_lock lock(mutex_);
     for (;;) {
@@ -156,14 +175,12 @@ void ThreadPool::workerLoop() {
         wake_.wait(lock, [&] { return stop_ || generation_ != seen; });
         if (stop_) return;
         seen = generation_;
-        Run* run = current_;
+        std::shared_ptr<Run> run = current_;
         if (!run) continue;
-        ++run->users;
         lock.unlock();
-        const size_t ran = drain(*run);
+        drain(*run, number);
+        run.reset();
         lock.lock();
-        run->finished += ran;
-        if (--run->users == 0 && (run->finished == run->count || run->error)) done_.notify_all();
     }
 }
 
@@ -171,28 +188,37 @@ void ThreadPool::run(size_t count, const std::function<void(size_t)>& job) {
     if (count == 0) return;
     std::unique_lock runLock(runMutex_, std::defer_lock);
     const bool alone = count == 1 || workers_.empty() || serial_ || insidePoolJob;
-    if (alone || !runLock.try_lock()) {
-        if (!alone) ++takenHere();
-        for (size_t i = 0; i < count; ++i) job(i);
+    size_t first = 0; // (the jobs before it are done)
+    if (alone) {
+        for (; first < count; ++first) job(first);
+        return;
+    }
+    // Taken: one job here, then asked again. What holds it is mostly a frame's short run; a packing of 88 MB that met one went
+    // on alone to its end, 830 ms in place of 140.
+    while (!runLock.try_lock()) {
+        job(first);
+        if (++first < count) continue;
+        ++takenHere();
         return;
     }
     running_.store(true, std::memory_order_relaxed);
     struct Clear { std::atomic<bool>& b; ~Clear() { b.store(false, std::memory_order_relaxed); } } clear{running_};
-    Run run;
-    run.job = &job;
-    run.count = count;
+    const auto run = std::make_shared<Run>();
+    run->job = &job;
+    run->count = count;
+    run->next = first;
+    run->finished = first;
     {
         std::lock_guard lock(mutex_);
-        current_ = &run;
+        current_ = run;
         ++generation_;
     }
     wake_.notify_all();
-    const size_t ran = drain(run);
+    drain(*run, 0);
     std::unique_lock lock(mutex_);
-    run.finished += ran;
-    done_.wait(lock, [&] { return run.users == 0 && (run.finished == run.count || run.error); });
-    current_ = nullptr;
-    if (run.error) std::rethrow_exception(run.error);
+    done_.wait(lock, [&] { return run->finished.load() == count; });
+    current_.reset();
+    if (run->error) std::rethrow_exception(std::exchange(run->error, nullptr)); // (it dies here, not with a late worker)
 }
 
 } // namespace sf

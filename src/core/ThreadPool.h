@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -36,6 +37,9 @@ public:
 
     // A pool that gives way takes no further block while a PenFirst is alive (the lay's, while a stroke's first dab is placed: the same cores). Before the pool is used.
     void giveWay() { givesWay_ = true; }
+    // Only this many of its threads, the caller first, take a further block; the rest wait until more may (0: all of them, and a run() with them).
+    // From any thread, also while a run is under way. Who waits for a run of this pool must allow one first.
+    void allow(int threads);
     // The pool brushes use, the caller included: the count set below (the hardware profile's, a user's override up to
     // every hardware thread), else one thread per hardware thread up to 16 (kDefaultMaxThreads).
     static ThreadPool& shared();
@@ -53,32 +57,34 @@ public:
     void setSerial(bool serial) { serial_ = serial; }
     bool serial() const { return serial_; }
     // Calls job(i) for every i in [0, count), spread over the pool and the calling thread; returns when all
-    // are done. Runs inline when called from inside a job, while another thread is using the pool, or when
-    // count <= 1. A job that throws stops the jobs not yet started; run() rethrows the first exception once every
-    // worker has left (the pool stays usable).
+    // are done. Runs inline when called from inside a job or when count <= 1. While another thread is using
+    // the pool it does one job after another here, and has the workers for the rest as soon as the pool is free. A job that throws stops the jobs not yet started; run() rethrows the first exception once every
+    // job under way has ended (the pool stays usable).
     void run(size_t count, const std::function<void(size_t)>& job);
     // Another thread's run() has the pool right now (a run() from here would go inline): a hint, for sizing work.
     bool busy() const { return running_.load(std::memory_order_relaxed); }
 
 private:
-    // One run(): workers join it under mutex_ while it is current, and run() waits until every job is done and
-    // every worker that joined has left, so a late worker can never touch a finished run.
+    // One run(), shared with the workers that took it up while it was current. run() waits for the jobs only, never for a
+    // worker: one the system has taken off its core before it claimed a job must not hold the caller (with every core busy
+    // that was once per run: a remesh of many short runs took 100 times as long). A late worker finds no job left and
+    // touches nothing but this, which it keeps alive.
     struct Run {
-        const std::function<void(size_t)>* job = nullptr;
+        const std::function<void(size_t)>* job = nullptr; // the caller's: called only for a claimed job, which run() waits for
         size_t count = 0;
         std::atomic<size_t> next{0};
-        size_t finished = 0; // guarded by mutex_
-        int users = 0;       // workers inside, guarded by mutex_
+        std::atomic<size_t> finished{0}; // jobs done, or never to be started (after a throw)
         std::exception_ptr error; // the first job's exception, guarded by mutex_
     };
-    void workerLoop();
-    size_t drain(Run& run);
+    void workerLoop(int number); // 1..: the caller of run() is number 0
+    void drain(Run& run, int number);
 
     std::vector<std::thread> workers_;
     std::mutex runMutex_; // one run() at a time
     std::mutex mutex_;
-    std::condition_variable wake_, done_;
-    Run* current_ = nullptr;
+    std::condition_variable wake_, done_, gate_;
+    std::atomic<int> allowed_{kMaxThreads};
+    std::shared_ptr<Run> current_;
     std::atomic<uint64_t> generation_{0};
     bool stop_ = false;
     bool givesWay_ = false;
