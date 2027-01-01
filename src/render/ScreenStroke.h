@@ -92,6 +92,8 @@ public:
     // From here on the card moves the picture by the strokes' dabs (surface()), not by setMoved(). After hold(); false: this card can't.
     // `view`, `proj`: a pair, from the mesh's own space, `view` without a scale. `weights`: part of the mesh is masked.
     bool byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights);
+    // The card's share of that before the press, a piece each call (PictureSurface::beginAhead); true: nothing left.
+    bool byDabsAhead(const glm::mat4& view, const glm::mat4& proj, bool weights, int side);
     PictureSurface& surface() { return surface_; }
 
 private:
@@ -101,6 +103,8 @@ private:
     bool movedReady_ = false;
     GLuint prog_ = 0, vao_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, moved_ = 0;
     bool drawFacts(const std::function<bool()>& draw);
+    void drawnOver();
+    PictureSurface::Held heldFor(const glm::mat4& view, const glm::mat4& proj, bool weights) const;
     bool makeProgram();
     ProgramMaking making_;
     bool makeOwn(int width, int height); // each: true, its framebuffer bound, or incomplete

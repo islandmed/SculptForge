@@ -3912,6 +3912,13 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                             $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                             ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-take changes)
       set_tests_properties(ui_picture_stroke_ahead_changes PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # What a stroke's start leaves on the card is made before the press too: the same to the bit, never an old one, and a press without it works.
+      foreach(part card card_changes card_old)
+        add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                        $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                        ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})
+        set_tests_properties(ui_picture_stroke_${part} PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      endforeach()
       # (its control, the same take once more: a test of its own, since the two together took 176 s of the 150 on a slow Windows runner)
       add_test(NAME ui_picture_stroke_ahead_changes_seen COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes

@@ -21,6 +21,7 @@
 #include "core/Parts.h"
 #include "core/ScreenSculptRayBoxes.h"
 #include "core/ThreadPool.h"
+#include "core/Utf8Path.h"
 #include "render/GL.h"
 
 #include <cstring>
@@ -29,9 +30,13 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <future>
 #include <string>
+#include <thread>
 
 namespace sf {
 
@@ -129,7 +134,7 @@ bool App::screenFirstAhead() const {
 static constexpr const char* kByProcessor = "by the processor"; // (the log's words; the note on the view says what a person knows: the card)
 bool App::screenFirstProcessors() const { return !cardMoves() || renderer_.pictureDabsFailed(); }
 
-const char* App::screenFirstRefusal(bool anyBrush) {
+const char* App::screenFirstRefusal(bool anyBrush, bool anySymmetry) {
     const Mesh& mesh = doc_.mesh;
     if (mesh.vertexCount() < heavyFrom()) return "a light model";
     if (softwareCard() || renderer_.pictureFailed()) return "this graphics card";
@@ -143,7 +148,7 @@ const char* App::screenFirstRefusal(bool anyBrush) {
         if (!doc_.brushAlpha.empty() || (alphaPool_ && !alphaPool_->empty()) || rollStroke_ || doc_.stencil.active()) return "an alpha or a stencil";
         if (!accumulate_ || autoMask_.any() || uiPrefs_.connectedOnly || uiPrefs_.viewFalloff || uiPrefs_.contactFacing || uiPrefs_.visibleOnly) return "a brush option";
     }
-    if (Sculptor::copies(symmetry_).size() != 1 && !screenFirstCopy()) return "symmetry";
+    if (!anySymmetry && Sculptor::copies(symmetry_).size() != 1 && !screenFirstCopy()) return "symmetry";
     // (Trim is laid at the lift with no mirror: until both sides are, never one. screenFirstTakes() doesn't take it yet; this holds when it does.)
     if (!anyBrush && strokeBrush_ == BrushType::Trim && Sculptor::copies(symmetry_).size() != 1) return "symmetry";
     if (!mesh.layerTakesOffsets(doc_.activeLayer)) return "layers"; // (its weight is 0: the usual way says so)
@@ -170,6 +175,47 @@ std::optional<SymCopy> App::screenFirstCopy() {
         return std::nullopt;
     }
     return copies[1];
+}
+
+// A session that crashes after its first stroke on the picture turns them off at the next start (rollBackPictureStrokes): a small file says it had begun to.
+// Written by a thread of its own: beside ui.json, which this was part of, a scanner or a sync client can hold the file for most of a second
+// (core/FileReplace.cpp waits for that), and the first press would stand still for it. True: it is on disk, or can't be.
+bool App::screenFirstMark(const char* when) {
+    if (pictureMarked_) return true;
+    if (configDir_.empty()) return pictureMarked_ = true;
+    if (!pictureMark_.valid()) {
+        pictureMark_ = std::async(std::launch::async, [path = pictureMarkPath(), when] {
+            static const int slow = [] { const char* v = std::getenv("SF_PICTURE_MARK_MS"); return v ? std::atoi(v) : 0; }(); // (tests: a disk that takes its time)
+            const Uint64 t0 = SDL_GetTicksNS();
+            if (slow > 0) std::this_thread::sleep_for(std::chrono::milliseconds(slow));
+            bool ok = false;
+            {
+                std::ofstream f(pathFromUtf8(path), std::ios::binary | std::ios::trunc);
+                f << "Strokes on the picture were in use. SculptForge removes this file when it closes.\n";
+                f.flush();
+                ok = bool(f);
+            }
+            SDL_Log("picture stroke: this session's mark %s after %.1f ms, begun with %s", ok ? "is on disk" : "could NOT be written", msSince(t0), when);
+        });
+    }
+    if (pictureMark_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
+    pictureMark_.get();
+    return pictureMarked_ = true;
+}
+
+std::string App::pictureMarkPath() const { return configDir_ + "picture-strokes-in-use"; }
+
+bool App::screenFirstWasMarked() {
+    if (pictureMark_.valid()) pictureMark_.get();
+    std::error_code ec;
+    return !configDir_.empty() && std::filesystem::exists(pathFromUtf8(pictureMarkPath()), ec);
+}
+
+void App::screenFirstUnmark() {
+    if (pictureMark_.valid()) pictureMark_.get();
+    pictureMarked_ = false;
+    std::error_code ec; // (one that stays, held by somebody: read only after a session that did not close)
+    if (!configDir_.empty()) std::filesystem::remove(pathFromUtf8(pictureMarkPath()), ec);
 }
 
 void App::screenFirstBegin() {
@@ -209,11 +255,8 @@ void App::screenFirstBegin() {
     }
     pictureWhy_.clear();
     afterLiftFinish();
-    if (!uiPrefs_.pictureTrial) { // on disk before the first one: a crash must find it there
-        uiPrefs_.pictureTrial = true;
-        std::string err;
-        if (!uiConfigPath().empty()) saveUiPrefs(err);
-    }
+    screenFirstMark("the press"); // (doesn't wait for it)
+    uiPrefs_.pictureTrial = true; // (a close from here on proves them; near the pen alone doesn't)
     screenFirst_ = ScreenFirst::Waiting;
     pictureTool_ = std::make_shared<const PressTool>(toolNow());
     picture_ = newPictureStroke();
@@ -500,20 +543,37 @@ void App::screenFirstNear() {
     pictureNearFrames_ = 0, pictureNearWorst_ = pictureNearFrame_ = 0.0;
     // And the picture itself, while the view rests: its depths are what a press waits for longest.
     const Mesh& mesh = doc_.mesh;
-    const bool fresh = !mesh.topologyDirty && mesh.dirtyBegin >= mesh.dirtyEnd && !perf_.proxyNow && !perf_.movingNow;
+    const bool fresh = !mesh.topologyDirty && !mesh.facesDirty && mesh.dirtyBegin >= mesh.dirtyEnd && !perf_.proxyNow && !perf_.movingNow;
     if (!fresh) return;
+    const bool marked = screenFirstMark("the pen near");
     if (!renderer_.pictureAhead(camera_, screenFirstShown(), now, screenDepth_)) return redrawIn(0.0);
     // Its depths are there: a stroke begins on them now, in a frame of its own, and the press finds that done.
     ScreenSculpt::View v;
     const size_t number = renderer_.pictureAheadReady(v.width, v.height);
-    if (number == 0 || number == pictureEmpty_ || pictureSpare_.use_count() != 1 || pictureSpare_->ahead == number) return; // (use_count: 0 while there is none)
-    if (std::exchange(pictureBegins_, number) != number) return redrawIn(0.0);
+    if (number == 0 || number == pictureEmpty_ || pictureSpare_.use_count() != 1) return; // (use_count: 0 while there is none)
+    const bool begun = pictureSpare_->ahead == number;
+    if (!begun && std::exchange(pictureBegins_, number) != number) return redrawIn(0.0);
     const Camera here = partCamera(); // (as screenFirstHold)
     v.view = here.view(), v.proj = here.projection();
     const Uint64 t1 = SDL_GetTicksNS();
+    if (begun) { // Then the card's side of that, a piece a frame: the first press spent 5 ms of its frame on it.
+        if (screenFirstProcessors() || pictureCardBegun_ == number) return;
+        if (!marked) return redrawIn(0.0); // (the card works for a stroke from here on: a crash must find the mark)
+        const bool all = renderer_.pictureByDabsAhead(v.view, v.proj, int(std::ceil(3.0f * radiusPx_)) + 16); // (a dab's box, and half as much again for the pen's way)
+        const double ms = msSince(t1);
+        pictureCardMs_ = std::max(pictureCardMs_, ms), ++pictureCardFrames_;
+        if (!all) return redrawIn(0.0);
+        pictureCardBegun_ = number;
+        if (renderer_.pictureBegunPieces() == PictureSurface::kPieces) // (else there was nothing to begin, or no way to)
+            SDL_Log("picture stroke: number %zu taken at rest is begun on the card, in %d frames, the longest piece %.1f ms", number, pictureCardFrames_, pictureCardMs_);
+        pictureCardMs_ = 0.0, pictureCardFrames_ = 0;
+        return;
+    }
+    if (pictureSpare_->ahead && pictureSpare_->ahead != pictureCardBegun_ && !screenFirstProcessors())
+        SDL_Log("picture stroke: number %zu taken at rest let go before it was begun on the card: number %zu is there", pictureSpare_->ahead, number);
     pictureSpare_->ahead = pictureSpare_->pic.begin(v, screenDepth_) ? number : 0;
     if (!pictureSpare_->ahead) pictureEmpty_ = number;
-    else SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1));
+    else SDL_Log("picture stroke: number %zu taken at rest has its depths begun in %.1f ms", number, msSince(t1)), redrawIn(0.0);
 }
 
 // SF_PICTURE_AHEAD=check: begun now, is it the same?
@@ -574,18 +634,26 @@ void App::screenFirstGather() {
         if (mesh.dirty() || mesh.facesDirty || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
     }
     // (Whatever the brush: what a stroke is made of is set at its press, so after a Smooth it is still the Smooth's.)
-    if ((pictureTakenAll_ && doc_.sculptor.shellsKnown(mesh)) || paintMode_ || screenFirstRefusal(true)) return;
-    if (!pictureTakenAll_) {
+    const bool known = doc_.sculptor.shellsKnown(mesh);
+    if ((known && pictureTakenAll_ && pictureTaken_.makeRoom(0)) || paintMode_ || screenFirstRefusal(true, true)) return;
+    // (With a mirror on, only the pieces: they are the triangles' alone, and it is often turned off right before the stroke.)
+    const bool points = !screenFirstRefusal(true);
+    if (!points && known) return;
+    if (points && !pictureTakenAll_) {
         if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
         pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << (pictureTaken_.held ? 16 : 17)); // (some 2 ms)
         return redrawIn(0.0);
     }
-    // Then the model's connected pieces, which a press needs too and which are found once for these triangles: some 2 ms a frame as well.
     if (mesh.dirty()) return;
-    const Uint64 t0 = SDL_GetTicksNS();
-    bool all = false;
-    while (!(all = doc_.sculptor.shellsAhead(mesh, size_t(1) << 19)) && msSince(t0) < 2.0) {}
-    if (!all) redrawIn(0.0);
+    // Then the model's connected pieces, which a press needs too and which are found once for these triangles: some 2 ms a frame as well.
+    // (Before the room: a press without them waits up to 20 ms, one without the room 3.)
+    if (!known) {
+        const Uint64 t0 = SDL_GetTicksNS();
+        bool all = false;
+        while (!(all = doc_.sculptor.shellsAhead(mesh, size_t(1) << 19)) && msSince(t0) < 2.0) {}
+        if (!all) return redrawIn(0.0);
+    }
+    if (points && !pictureTaken_.makeRoom(size_t(1) << 16)) redrawIn(0.0); // (2.4 MB a frame)
 }
 
 bool App::screenFirstDab(float x, float y, float pressure, float share) {
@@ -624,6 +692,8 @@ bool App::screenFirstDab(float x, float y, float pressure, float share) {
     picture_->dearestMs = std::max(picture_->dearestMs, ms), picture_->over50 += ms > 50.0, picture_->over100 += ms > 100.0;
     return hit;
 }
+
+static std::atomic<std::chrono::steady_clock::time_point> twinsBegun{}; // when the thread below had its turn (for the log; not App's: it may end after that)
 
 // The mirrored points' list (ScreenSculpt::twins), made away from the pen: the mesh is copied 2 ms a frame, the list made from the copy on a thread of its own
 // with its own few threads. A list from before a change is never wrong (Twins::at looks at the points), only short of pairs.
@@ -671,6 +741,7 @@ void App::screenFirstTwins() {
     const double took = msSince(t0);
     ++a.frames, a.ms += took, a.worst = std::max(a.worst, took);
     if (a.positions.size() == n) {
+        a.askedAt = std::chrono::steady_clock::now();
         a.making = std::async(std::launch::async, [positions = std::move(a.positions), used = std::move(a.used), copy = a.copy, stamp = a.stamp] {
             const auto t1 = std::chrono::steady_clock::now(); // (SDL's clock starts anew when the app closes, and this may end after that)
             LowerThreadPriority lower;
@@ -679,6 +750,7 @@ void App::screenFirstTwins() {
             auto made = ScreenSculpt::twins(positions, used, copy, stamp);
             SDL_Log("picture stroke: twins made at rest in %.1f ms on %d threads, %.0f MB kept, %.0f MB while made", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(), own.threads(), double(made->of.size()) * sizeof(uint32_t) * 1e-6,
                     double(positions.size()) * (sizeof(glm::vec3) + 1 + (made->exact ? 2 + 2 * sizeof(uint32_t) : 1 + 3 * sizeof(uint32_t))) * 1e-6);
+            twinsBegun = t1;
             return made;
         });
         a.positions = {}, a.used = {};
@@ -697,7 +769,9 @@ void App::screenFirstTwinsTaken() {
     pictureTwinsAt_ = pictureTwinsAhead_.change;
     pictureTwinsAtSteps_.clear(), pictureTwinsRevision_ = doc_.undo.revision();
     if (pictureTwinsAt_ == doc_.mesh.changeStamp) pictureTwinsAtSteps_.push_back(doc_.undo.topSeq());
-    SDL_Log("picture stroke: the mesh copied for the twins in %d frames, %.1f ms in all, the longest %.1f", pictureTwinsAhead_.frames, pictureTwinsAhead_.ms, pictureTwinsAhead_.worst);
+    const auto since = [asked = pictureTwinsAhead_.askedAt](std::chrono::steady_clock::time_point t) { return std::chrono::duration<double, std::milli>(t - asked).count(); };
+    SDL_Log("picture stroke: the mesh copied for the twins in %d frames, %.1f ms in all, the longest %.1f; the list begun %.1f ms after it was asked for, taken over after %.1f", pictureTwinsAhead_.frames, pictureTwinsAhead_.ms,
+            pictureTwinsAhead_.worst, since(twinsBegun.load()), since(std::chrono::steady_clock::now()));
 }
 
 void App::screenFirstShow() {

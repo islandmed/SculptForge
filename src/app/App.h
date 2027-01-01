@@ -724,8 +724,14 @@ private:
     bool screenFirstSoon() const;  // this app and card may have such a model later
     bool screenFirstProcessors() const;
     bool screenFirstMicroBig(const ScreenSculpt& pic, float x, float y, float pressure) const; // on a Micro level: the brush there is one that moves its base (else the grid takes the stroke)
-    const char* screenFirstRefusal(bool anyBrush = false); // why the running stroke can't be one (null: it can)
+    const char* screenFirstRefusal(bool anyBrush = false, bool anySymmetry = false); // why the running stroke can't be one (null: it can)
     void screenFirstBegin();
+    bool screenFirstMark(const char* when); // a crash from here on turns them off at the next start; false: not on disk yet
+    bool screenFirstWasMarked();
+    void screenFirstUnmark();
+    std::string pictureMarkPath() const;
+    std::future<void> pictureMark_;
+    bool pictureMarked_ = false;
     bool screenFirstReady(bool last); // false: the dabs wait for the next frame's picture (`last`: they can't)
     bool screenFirstDab(float x, float y, float pressure, float share);
     void screenFirstShow(); // this frame's dabs to the view
@@ -807,6 +813,7 @@ private:
         uint64_t change = 0, stamp = 0;
         int frames = 0;
         double ms = 0.0, worst = 0.0;
+        std::chrono::steady_clock::time_point askedAt{}; // the thread was asked for it
         std::future<std::shared_ptr<const ScreenSculpt::Twins>> making;
     } pictureTwinsAhead_;
     void screenFirstTwins();      // a slice of it, or the list once made
@@ -916,6 +923,9 @@ private:
     ScreenSculpt::Taken pictureTaken_;
     bool pictureTakenAll_ = false;
     size_t pictureBegins_ = 0; // the picture taken at rest that a stroke begins on in the next frame (screenFirstNear)
+    size_t pictureCardBegun_ = 0; // the last one begun on the card before a press (screenFirstNear)
+    int pictureCardFrames_ = 0;
+    double pictureCardMs_ = 0.0;
     size_t pictureEmpty_ = 0;  // the one that shows nothing of the model: not looked through again
     void screenFirstRestOver();
     void screenFirstForget(); // once a frame: no picture for a while, or the new engine off, and its memory is given back

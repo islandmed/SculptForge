@@ -10,8 +10,9 @@
 # ui_picture_stroke_second_try_places ("second_try_places"): where those three press, measured once for them; a part run by hand without it measures itself.
 # ui_picture_stroke_ahead ("ahead"): the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes ("changes"): it is thrown away
 # as soon as anything it shows has changed; ui_picture_stroke_ahead_changes_seen ("blind"): the control of that, which must see an old one.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_behind | outline_seen | undone | undone_mirror | second_try_places | second_try | second_try_lift | second_try_seen | ahead | changes | blind]
-import glob, json, os, shutil, struct, subprocess, sys, time, zlib
+# ui_picture_stroke_card, _card_changes, _card_old: the same for what a stroke's start leaves on the card, begun before the press.
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_behind | outline_seen | undone | undone_mirror | second_try_places | second_try | second_try_lift | second_try_seen | ahead | changes | blind | card | card_changes | card_old]
+import glob, json, os, re, shutil, struct, subprocess, sys, time, zlib
 from concurrent.futures import ThreadPoolExecutor
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -551,6 +552,58 @@ def blind():
         fails.append("blind: the check doesn't see a Lit Sphere's contents changed")
 
 
+def begun_first(take, presses):
+    """The take, but its first presses come when the card is begun, however long the machine needs for that (a second is too short where the processor draws)."""
+    text = open(os.path.join(takes, take + ".sfui")).read()
+    text, found = re.subn(r"(?m)^(mouse_move .*\nwait 1\n)", r"\1wait_value picture_card_begun == 1 60\n", text, count=presses)
+    if found != presses:
+        fails.append(f"{take}: {found} presses after a rest found, {presses} wanted")
+    script = os.path.join(root, take + "_begun")
+    open(script + ".sfui", "w").write(text)
+    return script
+
+
+def card():
+    # The card's side of a stroke's start is done ahead too, piece by piece, and is what the press would have made; without a picture taken ahead the press does it all.
+    log, _ = play("card", begun_first("quick_ahead", 3), SF_PICTURE_AHEAD="begun")
+    # (the pen also rests where no press follows, and a view that settles takes the next picture before the last one is through: that one is let go)
+    def numbers(what):
+        return re.findall(r"picture stroke: number (\d+) taken at rest " + what, log)
+    rests, begun, gone = numbers("has its depths begun in"), numbers("is begun on the card, in"), numbers("let go before")
+    lost = [n for n in rests[:-1] if n not in begun and n not in gone]
+    if lost or len(begun) < 3 or len(set(begun)) != len(begun):
+        fails.append(f"card: taken at rest {rests}, begun on the card {begun}, let go {gone}")
+    want("card", log, "begun on the card ahead beside begun now: alike to the bit", 3)
+    want("card", log, "NOT THE SAME", 0)
+    want("card", log, "moved by the card", 3)
+    # A disk that takes 3 s for the mark a crash needs: the card does nothing for a stroke before it is there, and no press waits for it.
+    log, out = play("mark-slow", "quick_ahead", SF_PICTURE_AHEAD="begun", SF_PICTURE_MARK_MS="3000")
+    want("mark-slow", log, "this session's mark is on disk after", 1)
+    want("mark-slow", log, "moved by the card", 3)
+    if "is begun on the card, in" in log.split("this session's mark is on disk after")[0]:
+        fails.append("mark-slow: a stroke begun on the card before the mark was on disk")
+    if os.path.exists(os.path.join(out, "user", "picture-strokes-in-use")):
+        fails.append("mark-slow: the mark is still there after a normal close")
+    log, _ = play("not-near", "quick_ahead", SF_PICTURE_AHEAD="0")
+    want("not-near", log, "is begun on the card, in", 0)
+    want("not-near", log, "moved by the card", 3)
+
+
+def card_changes():
+    balls()
+    log, _ = play("card-changes", begun_first("quick_ahead_changes", 3), SF_PICTURE_AHEAD="begun")
+    want("card-changes", log, "NOT THE SAME", 0)
+    if "begun on the card ahead beside begun now: alike to the bit" not in log:
+        fails.append("card-changes: nothing was begun on the card ahead")
+
+
+def card_old():
+    balls()
+    log, _ = play("card-old", begun_first("quick_ahead_changes", 3), SF_PICTURE_AHEAD="begun-old") # (never thrown away: the same check must see an old one, after the undo)
+    if "beside begun now: NOT THE SAME" not in log:
+        fails.append("card-old: the check doesn't see what was begun on the model before the undo")
+
+
 cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]  # the same two strokes for both turned parts
 if part == "quick":
     quick()
@@ -560,6 +613,8 @@ elif part == "ahead":
     ahead()
 elif part == "changes":
     changes()
+elif part in ("card", "card_changes", "card_old"):
+    {"card": card, "card_changes": card_changes, "card_old": card_old}[part]()
 elif part == "blind":
     blind()
 elif part == "turned":

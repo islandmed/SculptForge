@@ -128,6 +128,10 @@ public:
         bool held = false;   // it has a mask or hidden faces
         uint64_t heights = 0; // and of which heights on it (MicroMesh::revision; 0: no Micro level)
         bool parted = false; // some of them are of no triangle
+        // Room for what the first dab writes down of all of them (Ground::was, wasNrm, first): written to once here, so that the press doesn't wait for the
+        // system to hand it over page by page (36 bytes a point). Only room: nothing in it is ever read.
+        std::vector<glm::vec3> room[3];
+        bool makeRoom(size_t more); // for that many more. True: that was all
         void start(const Mesh& mesh, size_t each);
         bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
         bool holds(const Mesh& mesh, size_t each) const;
@@ -575,6 +579,8 @@ private:
     };
     // The dab's plane and the place the pen touches (`touched`: that place, where it is known), from how many points (`there`: the image's plane). 0: d stays as it is.
     static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr, size_t* there = nullptr, uint32_t step = 0);
+    // How many planeOn() with the same would have, the fewer of the two sides': no normal is asked and no plane made.
+    static size_t countOn(Ground& g, const OnMesh& d, bool keep, const glm::vec3& center, uint32_t step);
     static glm::vec3 meanPlace(Ground& g, const OnMesh& d, bool keep); // the place the pen touches, from the points round its line of sight
     // A place on that line, its distance filtered from dab to dab as the brush on the mesh has it (PickSmoother): else each dab's depth follows the pore it hits.
     glm::vec3 steady(PickSmoother& s, const glm::vec3& at, float radius) const;
@@ -730,6 +736,8 @@ private:
     std::vector<float> around_;   // the picture where the last dab looked at it
     float aside_ = 0.0f;          // the farthest a point has gone across the picture, pixels
 public:
+    static inline bool countFirst = true;                 // tests: false makes a plane of the first, coarsest set too
+    static inline size_t countedOut = 0;                  // tests: sets left after they were counted
     static inline float trySteps = 40.0f;                 // (measuring only: grid points along the brush's radius, at least)
     static inline bool handOn = true;                     // (tests: off, every stroke lays its grid from the first drawing)
 };

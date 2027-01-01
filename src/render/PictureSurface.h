@@ -14,6 +14,7 @@
 
 #include <array>
 #include <span>
+#include <vector>
 
 namespace sf {
 
@@ -27,6 +28,7 @@ public:
         GLuint facts = 0, tint = 0; // what each pixel is (the mesh shader's FACTS), or none: the normals from the depths then, nothing masked
         GLuint behind = 0, behindDepth = 0; // the view without this surface, where other Parts are shown: it goes behind them where it is farther (with `facts`), or none
         bool weights = false;       // some of it is masked
+        bool operator==(const Held&) const = default;
     };
     struct Box { // pixels of the picture, y up
         int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
@@ -49,6 +51,13 @@ public:
     size_t bytes() const; // what those hold on the card
     bool failed() const { return failed_; }
     bool begin(const Held& held);
+    // begin()'s work before the press, a piece each call, then the room for boxes of `side` pixels; true: nothing left. begin() with the same `held` does only what is
+    // missing, with any other all of it. stale(): what is in those textures has changed.
+    bool beginAhead(const Held& held, int side);
+    void stale() { pieces_ = 0; }
+    std::vector<float> begunWith() const; // (the test: every point, normal and kept point as the card has them)
+    int begunPieces() const { return pieces_; } // (for the log and the tests)
+    static constexpr int kPieces = 3;
     static constexpr int kPrograms = 4; // those every stroke needs
     void linkNext() { if (!failed_ && !vao_) failed_ = !nextProgram(); } // one of its programs, before the first press needs it
     void hand();         // all of them to the driver, nothing asked back
@@ -91,6 +100,9 @@ private:
     void handOne(int which);
     bool makeOut(int w, int h);
     void lay(const News& news, int around);
+    bool beginPiece(const Held& held);
+    bool room(int w, int h, bool clay = false);
+    int pieces_ = 0; // of begin(), done for held_ and not used yet
     GLuint start_ = 0, dab_ = 0, draw_ = 0, drawPulled_ = 0, copy_ = 0, vao_ = 0, moveFbo_ = 0, scratchFbo_ = 0, outDepth_ = 0;
     Texture place_, normal_, began_, toPlace_, toNormal_, toBegan_, out_; // began_: the places as this stroke began. Of the picture's size; the scratch pair as large as a box has been
     Held held_;
