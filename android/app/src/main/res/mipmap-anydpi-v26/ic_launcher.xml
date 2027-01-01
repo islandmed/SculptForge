@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive icon: the launcher masks the tile to its own shape (a legacy PNG sat inside a white circle). The same cube
-     is the themed (monochrome) icon on Android 13+. -->
+<!-- Adaptive icon: the lion head, the brand's profile picture (docs/brand.md). The picture fills the whole 108 dp canvas (432 px at
+     xxxhdpi), so any launcher shape stays covered; the lion itself sits in the middle 72 dp. Android 13+ tints the one-colour layer. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+    <foreground android:drawable="@drawable/ic_launcher_lion" />
+    <monochrome android:drawable="@drawable/ic_launcher_lion_mono" />
 </adaptive-icon>

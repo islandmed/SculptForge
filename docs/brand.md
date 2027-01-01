@@ -34,6 +34,7 @@ Finder draws PNG there as noise (#156); `tools/brand/icns.py` checks it (test `i
 | Where | File |
 |---|---|
 | OS icons, all sizes (window, taskbar, dock, Start menu, .desktop, Flatpak, AppImage) | `assets/branding/sculptforge-16..1024.png`, `.ico`, `.icns`, the Flatpak PNG |
+| Android launcher icon: **the lion head** (owner 12-31), not the cube; the cube stays inside the app | `android/app/src/main/res/drawable-xxxhdpi/ic_launcher_lion.png`, `ic_launcher_lion_mono.png` |
 | App title bar and status bar (`brand::appMark`) | `sculptforge-256.png`, `sculptforge-32.png` |
 | Site favicons, apple-touch-icon | `website/favicon.ico`, `website/img/favicon-*.png`, `apple-touch-icon.png` |
 | Press kit app icon | `website/press/sculptforge-icon-1024.png`, `-256.png` |

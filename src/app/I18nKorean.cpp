@@ -9171,6 +9171,14 @@ constexpr Entry kKorean[] = {
      "비마스크 영역 중심"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "피벗이 자동으로 놓이는 위치입니다. 비마스크 영역 중심(이동하는 대상의 중심, 기본값), 질량 중심(표면이 균형을 이루는 위치), 마스크 영역 중심(마스크된 영역의 중앙), 마스크 경계 중심(마스크된 영역과 자유 영역이 만나는 고리의 중앙). Alt+드래그 또는 Alt+클릭으로 수동 배치할 수 있으며, 초기화하면 원래 위치로 돌아갑니다."},
+    {"SculptForge can't open this kind of file.",
+     "SculptForge에서 이 종류의 파일을 열 수 없습니다."},
+    {"This file is empty.",
+     "이 파일은 비어 있습니다."},
+    {"This file couldn't be read. If it is in the cloud, download it to this device first.",
+     "이 파일을 읽을 수 없습니다. 클라우드에 있다면 먼저 이 기기로 다운로드하세요."},
+    {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
+     "선택한 원본 파일입니다. SculptForge에서 저장한 버전은 파일 > 최근 항목 열기에 그대로 있습니다."},
 };
 
 } // namespace

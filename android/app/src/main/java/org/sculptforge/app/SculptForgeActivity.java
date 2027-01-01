@@ -2,8 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.sculptforge.app;
 
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.view.WindowInsets;
 
 import org.libsdl.app.SDLActivity;
@@ -48,6 +52,18 @@ public class SculptForgeActivity extends SDLActivity {
     protected void onDestroy() {
         super.onDestroy();
         if (mSDLMainFinished) android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
+    // The name another app shows for a file the person picked (src/app/NativeDialog.cpp calls it), in UTF-8; null when it gives none.
+    public static byte[] pickedName(String uri) {
+        final Context context = getContext();
+        if (context == null || !uri.startsWith("content://")) return null;
+        try (Cursor c = context.getContentResolver().query(Uri.parse(uri), new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c == null || !c.moveToFirst() || c.isNull(0)) return null;
+            return c.getString(0).getBytes(StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null; // (any app can be behind the address: whatever it does wrong, the file's bytes tell the kind)
+        }
     }
 
     // The update check's one request (src/app/AndroidHttp.cpp calls it): an https GET of the website's latest.json
