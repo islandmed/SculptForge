@@ -1578,7 +1578,7 @@ int App::run() {
         const bool twinsMade = !oneMirror || pictureTwins_;
         if (options_.measureStroke > 0.0f && !sm.started && !twinsMade && t0 - started >= kMeasureSettle + 45.0) {
             const PictureTwinsAhead& a = pictureTwinsAhead_;
-            if (a.making.valid()) std::printf("Stroke: FAILED: not pressed, the mirrored points' list isn't there after 45 s (asked for %.1f s ago, its thread %s)\n", double(SDL_GetTicksNS() - a.askedAt) * 1e-9,
+            if (a.making.valid()) std::printf("Stroke: FAILED: not pressed, the mirrored points' list isn't there after 45 s (asked for %.1f s ago, its thread %s)\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - a.askedAt).count(),
                                               a.making.wait_for(std::chrono::seconds(0)) == std::future_status::ready ? "is through" : "still at it");
             else std::printf("Stroke: FAILED: not pressed, the mirrored points' list isn't there after 45 s (never asked for: %zu points copied)\n", a.positions.size());
             return 1;

@@ -687,6 +687,8 @@ bool App::screenFirstDab(float x, float y, float pressure, float share) {
     return hit;
 }
 
+static std::atomic<std::chrono::steady_clock::time_point> twinsBegun{}; // when the thread below had its turn (for the log; not App's: it may end after that)
+
 // The mirrored points' list (ScreenSculpt::twins), made away from the pen: the mesh is copied 2 ms a frame, the list made from the copy on a thread of its own
 // with its own few threads. A list from before a change is never wrong (Twins::at looks at the points), only short of pairs.
 void App::screenFirstTwins() {
@@ -733,15 +735,16 @@ void App::screenFirstTwins() {
     const double took = msSince(t0);
     ++a.frames, a.ms += took, a.worst = std::max(a.worst, took);
     if (a.positions.size() == n) {
-        a.askedAt = SDL_GetTicksNS();
-        a.making = std::async(std::launch::async, [positions = std::move(a.positions), used = std::move(a.used), copy = a.copy, stamp = a.stamp, asked = a.askedAt] {
-            const Uint64 t1 = SDL_GetTicksNS();
+        a.askedAt = std::chrono::steady_clock::now();
+        a.making = std::async(std::launch::async, [positions = std::move(a.positions), used = std::move(a.used), copy = a.copy, stamp = a.stamp] {
+            const auto t1 = std::chrono::steady_clock::now(); // (SDL's clock starts anew when the app closes, and this may end after that)
             LowerThreadPriority lower;
             ThreadPool own(std::max(1, ThreadPool::shared().threads() / 2)); // (the frame's work never waits for this one's, or goes on one thread for it)
             PoolInstead beside(own);
             auto made = ScreenSculpt::twins(positions, used, copy, stamp);
-            SDL_Log("picture stroke: twins made at rest in %.1f ms on %d threads, begun %.1f ms after they were asked for, %.0f MB kept, %.0f MB while made", msSince(t1), own.threads(), double(t1 - asked) * 1e-6, double(made->of.size()) * sizeof(uint32_t) * 1e-6,
+            SDL_Log("picture stroke: twins made at rest in %.1f ms on %d threads, %.0f MB kept, %.0f MB while made", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(), own.threads(), double(made->of.size()) * sizeof(uint32_t) * 1e-6,
                     double(positions.size()) * (sizeof(glm::vec3) + 1 + (made->exact ? 2 + 2 * sizeof(uint32_t) : 1 + 3 * sizeof(uint32_t))) * 1e-6);
+            twinsBegun = t1;
             return made;
         });
         a.positions = {}, a.used = {};
@@ -754,8 +757,9 @@ void App::screenFirstTwinsTaken() {
     pictureTwinsAt_ = pictureTwinsAhead_.change;
     pictureTwinsAtSteps_.clear(), pictureTwinsRevision_ = doc_.undo.revision();
     if (pictureTwinsAt_ == doc_.mesh.changeStamp) pictureTwinsAtSteps_.push_back(doc_.undo.topSeq());
-    SDL_Log("picture stroke: the mesh copied for the twins in %d frames, %.1f ms in all, the longest %.1f; the list taken over %.1f ms after it was asked for", pictureTwinsAhead_.frames, pictureTwinsAhead_.ms, pictureTwinsAhead_.worst,
-            msSince(pictureTwinsAhead_.askedAt));
+    const auto since = [asked = pictureTwinsAhead_.askedAt](std::chrono::steady_clock::time_point t) { return std::chrono::duration<double, std::milli>(t - asked).count(); };
+    SDL_Log("picture stroke: the mesh copied for the twins in %d frames, %.1f ms in all, the longest %.1f; the list begun %.1f ms after it was asked for, taken over after %.1f", pictureTwinsAhead_.frames, pictureTwinsAhead_.ms,
+            pictureTwinsAhead_.worst, since(twinsBegun.load()), since(std::chrono::steady_clock::now()));
 }
 
 void App::screenFirstShow() {

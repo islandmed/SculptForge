@@ -811,7 +811,7 @@ private:
         uint64_t change = 0, stamp = 0;
         int frames = 0;
         double ms = 0.0, worst = 0.0;
-        uint64_t askedAt = 0; // the thread was asked for it (SDL_GetTicksNS)
+        std::chrono::steady_clock::time_point askedAt{}; // the thread was asked for it
         std::future<std::shared_ptr<const ScreenSculpt::Twins>> making;
     } pictureTwinsAhead_;
     void screenFirstTwins();      // a slice of it, or the list once made
