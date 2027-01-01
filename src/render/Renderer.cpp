@@ -5700,8 +5700,9 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
     if (xrayCull_) gl::CullFace(xrayCull_);
     // The first stroke's own GL work, done a frame after the Part first shows instead (the open's first frame stays as
     // it was): its programs below (GHOST, draft FLAT) compile on first use, and drivers that compile only at the first
-    // draw (NVIDIA on Windows) stalled the first stroke of every session 1-1.8 s. Each draws one cluster here, under
-    // the main draw (same depth: it paints over it), and that cluster's vertices go up once as a stroke upload does.
+    // draw (NVIDIA on Windows) stalled the first stroke of every session 1-1.8 s. Each draws one cluster here, behind
+    // the far plane, and that cluster's vertices go up once as a stroke upload does. (Not one pixel: drawn in place, for the
+    // main draw to paint over, a driver that puts two programs' triangles a hair apart left the flat ones showing in stripes.)
     // SF_NO_STROKE_WARM=1 leaves it out (to compare); SF_FRAME_LOG says what it cost.
     static const bool noWarm = std::getenv("SF_NO_STROKE_WARM") != nullptr;
     if (active && !noWarm && !thumbnailPass_ && !settings.fullDetail && !textured && !normalMapped && drawAlpha_ >= 1.0f && !xrayCull_ && !drawClusters_.empty() &&
@@ -5720,10 +5721,13 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, int litsphere
             gl::BindBuffer(GL_ARRAY_BUFFER, 0);
         }
         const size_t drawn = lastDrawn_;
+        glm::mat4 nowhere(0.0f); // every point behind the far plane
+        nowhere[3] = glm::vec4(0.0f, 0.0f, 2.0f, 1.0f);
         for (int k = 1; k < 4; ++k) {
             if ((k & 2) && perTriangle) continue; // (draft strokes draw per-triangle data in full)
             if (const MeshProgram* pg = meshProgram(features | ((k & 1) ? kGhost : 0) | ((k & 2) ? kFlat : 0))) {
                 bind(pg);
+                gl::UniformMatrix4fv(pg->proj, 1, GL_FALSE, glm::value_ptr(nowhere)); // (bind sets the frame's own each time)
                 if (k & 1) gl::Uniform1i(pg->ghostGroups, 0); // (no dabs: the surface as it is)
                 drawClusters(s, one, GL_TRIANGLES, DrawPart::Triangles, -1);
             }

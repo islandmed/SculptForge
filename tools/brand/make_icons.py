@@ -262,8 +262,7 @@ def main():
     # The site's favicons, apple-touch-icon and icon-256.png are the lion (owner 12-31): tools/brand/lion_icons.py, not written here.
     # The shop page keeps the cube: website/img/favicon-cube-32.png.
     png(icon(32), "website", "img", "favicon-cube-32.png")
-    # The iPad app's icon (packaging/ios): one 1024 px square, no transparency (the App Store refuses alpha); iPadOS rounds it.
-    png(flat(icon(1024)), "packaging", "ios", "Assets.xcassets", "AppIcon.appiconset", "icon-1024.png")
+    # The iPad app's icon (packaging/ios/Assets.xcassets) is the lion head (owner 12-31): not written here.
     png(icon(1024), "website", "press", "sculptforge-icon-1024.png")  # also Discord Rich Presence's large image
     png(icon(256), "website", "press", "sculptforge-icon-256.png")
     frozen = os.path.join(ROOT, "website", "press", "sculptforge-app-icon-cube-outline-1024.png")
