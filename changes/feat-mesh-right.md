@@ -1,4 +1,5 @@
 ---
+changed: Groundwork in the engine: a stroke now says when the model has it, before the graphics card does. Nothing looks or works differently yet.
 tour: none (no slide)
 ---
 - App::strokeMeshRight: points, normals and tree of a stroke are on the mesh, said before its packing for the graphics card, and never once Undo has it (MeshRight.h).
