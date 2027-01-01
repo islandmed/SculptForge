@@ -10,5 +10,13 @@
       "taken": 31,
       "limit": 100
     }
+  },
+  "ai3d": {
+    "spaces": {
+      "hunyuan3d-2.1": {
+        "state": "off",
+        "note": "Switched off by its author"
+      }
+    }
   }
 }
