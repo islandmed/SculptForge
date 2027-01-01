@@ -609,6 +609,7 @@
 #include "core/Multires.h"
 #include "core/MicroTiles.h"
 #include "core/PerfTrace.h"
+#include "core/PictureMemory.h"
 #include "core/ExtractMirror.h"
 #include "core/PrimitiveKit.h"
 #include "core/Primitives.h"
@@ -1217,6 +1218,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_dabs_astray") return double(app_.pictureDabsAstray_); // dabs on the picture that saw the stroke thread's own view and brush
     if (name == "picture_taken_away") return double(app_.pictureTakenAway_.load()); // ... whose picture was dropped while the thread read it
     if (name == "picture_stroke_kept") return app_.pictureStrokeKept() ? 1.0 : 0.0; // the stroke thread keeps one in memory
+    if (name == "picture_places_kept") return double(PictureMemory::shared().of(PictureMemory::Kind::Places)); // bytes: where a stroke on a layer found its points, until it is with the renderer
     if (name == "picture_backs") return double(app_.pictureBacks_);            // strokes taken back while they moved the mesh
     if (name == "picture_backs_whole") return double(app_.pictureBacksWhole_); // ... that left it as it was to the bit
     if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start

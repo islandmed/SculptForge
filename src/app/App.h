@@ -772,7 +772,8 @@ private:
             std::atomic<int> turn{Open};
             std::shared_ptr<MeshNow> now; // the stroke's
             bool laid = false, wentBack = false; // the thread's, read once it is done: it is on the mesh; it was, and nothing of it is left
-            uint64_t stamp = 0;                  // the mesh before it (Mesh::changeStamp; 0: it had marks, so it can't go back to that)
+            uint64_t stamp = 0;                  // the mesh before it (Mesh::changeStamp; 0: it can't go back to that, see noWay)
+            const char* noWay = nullptr;         // ... why not
             uint64_t normals = 0;                // Mesh::normalsChange since
         };
         std::shared_ptr<Lay> lay = std::make_shared<Lay>();

@@ -341,7 +341,8 @@ void App::screenFirstGround() {
         picture_->pic.doubt();
     picture_->pic.ground(doc_.mesh, picture_->press, &pictureTaken_);
     pictureTakenAll_ = false;
-    PictureMemory::shared().press(availableMemoryBytesCached());
+    const char* const freeMb = std::getenv("SF_PICTURE_FREE_MB"); // (tests: a machine with so much free)
+    PictureMemory::shared().press(freeMb && *freeMb ? size_t(std::max(1, std::atoi(freeMb))) << 20 : availableMemoryBytesCached());
     if (quiet && !picture_->covered) screenFirstLayAhead(); // (beside covered faces the weights are only whole at the lay)
     SDL_Log("picture stroke: %zu points of the model go along, taken in %.1f ms (%zu read before the press; by %.1f ms all over, %.1f denser ones, %.1f of no triangle, %.1f end)", picture_->pic.groundPoints(), msSince(t0), before,
             double(picture_->pic.groundMs()[0]), double(picture_->pic.groundMs()[1]), double(picture_->pic.groundMs()[2]), double(picture_->pic.groundMs()[3]));
@@ -1029,9 +1030,9 @@ void App::screenFirstLay(PictureStroke& p) {
         const auto mb = [](size_t bytes) { return double(bytes) * 1e-6; };
         const LayAheadWorker::Figures f = pictureAhead_ ? pictureAhead_->figures() : LayAheadWorker::Figures{};
         const auto parts = [&](const auto& of) {
-            char text[256];
-            std::snprintf(text, sizeof text, "at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, a mask's list %.0f, Smooth's points %.0f, the lay's lists %.0f", mb(of(Kind::Rest)), mb(of(Kind::Corners)),
-                          mb(of(Kind::RayBoxes)), mb(of(Kind::Ahead)), mb(of(Kind::Copies)), mb(of(Kind::Boxes)), mb(of(Kind::Weights)), mb(of(Kind::Walk)), mb(of(Kind::Lists)));
+            char text[320];
+            std::snprintf(text, sizeof text, "at rest %.0f, the ray's corners %.0f and boxes %.0f, laid ahead %.0f, older pages %.0f, boxes %.0f, a mask's list %.0f, Smooth's points %.0f, the lay's lists %.0f, a layer's places %.0f", mb(of(Kind::Rest)), mb(of(Kind::Corners)),
+                          mb(of(Kind::RayBoxes)), mb(of(Kind::Ahead)), mb(of(Kind::Copies)), mb(of(Kind::Boxes)), mb(of(Kind::Weights)), mb(of(Kind::Walk)), mb(of(Kind::Lists)), mb(of(Kind::Places)));
             return std::string(text);
         };
         SDL_Log("picture stroke: kept beside the model, MB: %s; at the most since the last press %.0f of %.0f: %s%s%s", parts([&](Kind k) { return m.of(k); }).c_str(), mb(m.peak()), mb(m.limit()),
@@ -1044,10 +1045,15 @@ void App::screenFirstLay(PictureStroke& p) {
     }
     pictureScratch_.stopped = {};
     pictureKeptDeep_ = pic.keptDeep();
-    lay->stamp = doc_.mesh.dirty() || !doc_.mesh.layers.empty() || doc_.mesh.micro ? 0 : doc_.mesh.changeStamp;
+    // Undo may want it back once it moves the mesh. With layers that takes where the points are now, beside the record: is there no room for that, Undo waits.
+    if (doc_.mesh.dirty()) lay->noWay = "the mesh had changes the renderer did not have";
+    else if (doc_.mesh.micro) lay->noWay = "a Micro level";
+    else if (!doc_.mesh.layers.empty() && !points.empty() && !(PictureMemory::shared().roomBeside(points.size() * sizeof(glm::vec3)) && doc_.sculptor.keepPlaces(points.size())))
+        lay->noWay = "layers, and no memory for where its points were";
+    lay->stamp = lay->noWay ? 0 : doc_.mesh.changeStamp;
     const std::shared_ptr<PicturePoints> next = p.points; // (Undo takes them from it)
     int open = PictureStroke::Open;
-    if (!lay->turn.compare_exchange_strong(open, PictureStroke::Moves)) return; // (taken back: nothing has changed)
+    if (!lay->turn.compare_exchange_strong(open, PictureStroke::Moves)) return void(doc_.sculptor.keepPlaces(0)); // (taken back: nothing has changed)
     screenFirstHoldStage(5, *lay);
     if (size_t n = 0; anew && pictureAhead_->again(&p, n) != anew) ++pictureTakenAway_, SDL_Log("picture stroke: WRONG: what it was done again on is gone while the thread reads it");
     // The points for the strokes to come, before this one moves the mesh. (Beside covered faces every stroke is done again: there they aren't missed.)
@@ -1089,7 +1095,7 @@ void App::screenFirstBack(PictureStroke::Lay& lay) {
     Mesh& mesh = doc_.mesh;
     mesh.normalsChange = &lay.normals;
     if (lay.now) lay.now->end();
-    const bool back = doc_.sculptor.takeBack(mesh, doc_.bvh); // (never with layers: such a stroke has no stamp, and Undo leaves it alone)
+    const bool back = doc_.sculptor.takeBack(mesh, doc_.bvh); // (with layers too: screenFirstLay kept the places, or it has no stamp and Undo leaves it alone)
     mesh.normalsChange = nullptr;
     renderer_.takeBackUpload(solver_->uploadId, mesh, solver_->upload);
     solver_->uploadReady = false;
@@ -1198,14 +1204,18 @@ bool App::screenFirstUndo() {
     if (p->goesBack) return false; // (the step before it: once the mesh is back)
     if (!p->lay->turn.compare_exchange_strong(open, PictureStroke::Dropped)) return screenFirstUndoMoved(p);
     if (pictureAhead_) pictureAhead_->stop(p.get()); // (the thread below may be waiting for a batch of it)
+    double waited = 0.0, aheadWaited = 0.0;
     if (pictureStrokes_.size() == 1 && solver_) { // the thread may have it in hand: it looks up often, and is out in a moment
         solver_->wait();
+        waited = msSince(t0);
         if (p->begun) solver_->done = solver_->finalize = false; // (nothing to hand over)
         else if (solver_->done) commitSolverBatch();
     }
     // Undone while it moved the mesh, brought back and undone again: the thread may still be reading what it was laid with, and lets go of that itself (screenFirstLay).
     const bool busy = solver_ && solver_->busy();
+    const Uint64 t1 = SDL_GetTicksNS();
     if (!(busy && solver_->held == p) || undoBroken() == 4) screenFirstAheadDrop(p.get()), p->againPick.reset(); // (else not in the thread's hand yet, but laid ahead)
+    aheadWaited = msSince(t1);
     if (solver_ && !busy) solver_->held.reset(); // (the thread is through: nor its memory)
     pictureStrokes_.pop_back(), ++pictureDropped_;
     p->points.reset(); // (the others' go on without it)
@@ -1223,7 +1233,7 @@ bool App::screenFirstUndo() {
     p->begun = false;
     redrawIn(0.0);
     pictureDropMs_ = msSince(t0);
-    SDL_Log("picture stroke: number %d taken back before it was on the mesh, %.1f ms after its lift, in %.1f ms, %zu still waiting", p->pic.strokesOn(), msSince(p->lift), pictureDropMs_, pictureStrokes_.size());
+    SDL_Log("picture stroke: number %d taken back before it was on the mesh, %.1f ms after its lift, in %.1f ms, %zu still waiting (waited %.1f for the laying thread, %.1f for what was laid ahead)", p->pic.strokesOn(), msSince(p->lift), pictureDropMs_, pictureStrokes_.size(), waited, aheadWaited);
     return true;
 }
 
@@ -1235,7 +1245,7 @@ bool App::screenFirstUndoMoved(const std::shared_ptr<PictureStroke>& p) {
     const auto late = [&](const char* why) { return SDL_Log("picture stroke: undo waits until the stroke is on the mesh: %s", why), false; };
     if (undoBroken() == 3 || !solver_) return late("switched off");
     if (pictureStrokes_.size() != 1) return late("others are laid before it");
-    if (lay->stamp == 0) return late("the mesh had changes the renderer did not have, layers or a Micro level");
+    if (lay->stamp == 0) return late(lay->noWay ? lay->noWay : "it has no way back");
     if (afterLiftBusy()) return late("it is on its way to the card");
     int moves = PictureStroke::Moves;
     if (!lay->turn.compare_exchange_strong(moves, PictureStroke::Back)) {

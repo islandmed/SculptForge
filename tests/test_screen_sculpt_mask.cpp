@@ -570,6 +570,90 @@ TEST(screen_sculpt_writes_the_active_layer) {
     CHECK(brushes >= 7);
 }
 
+// Undo while a stroke on a layer moves the mesh: places, offsets, normals as they were to the bit, also over an older stroke, whose places aren't what base and
+// offsets give. It takes that the places were kept; they are in the account until then, or until the stroke ends.
+TEST(screen_sculpt_a_stroke_on_a_layer_is_taken_back_to_the_bit) {
+    const auto kept = [] { return PictureMemory::shared().of(PictureMemory::Kind::Places); };
+    const size_t none = kept();
+    for (const float share : {0.05f, 0.6f}) // (the tree is refitted in part, and whole)
+        for (const int active : {-1, 0, 1})
+            for (const float weight : {1.0f, 0.5f, -0.3f}) {
+                Mesh m = sceneOf(Ground::Folds, 0.0f).mesh;
+                m.addLayer("One"), m.addLayer("Two");
+                for (uint32_t v = 0; v < m.vertexCount(); ++v) m.layers[0].delta[v] = m.normals[v] * (0.01f * std::sin(float(v % 97)));
+                m.layers[0].weight = 0.7f, m.layers[1].weight = weight;
+                m.evaluateAll();
+                m.recomputeAllNormals();
+                BVH tree;
+                tree.build(m);
+                std::vector<uint32_t> points;
+                std::vector<glm::vec3> moves;
+                for (uint32_t v = 0; v < uint32_t(float(m.vertexCount()) * share); ++v) points.push_back(v), moves.push_back(m.normals[v] * (0.013f + 0.004f * std::sin(float(v) * 0.7f)));
+                Sculptor sc;
+                CHECK(sc.beginStroke(m, "Older", active)); // (its places go by themselves: a sum, not base and offsets worked out)
+                sc.layMoves(m, tree, points, moves);
+                sc.endStroke();
+                m.clearDirty();
+                const Mesh was = m;
+                const uint64_t stamp = m.changeStamp;
+                const auto same = [&] {
+                    return m.positions == was.positions && m.normals == was.normals && m.base == was.base && m.layers[0].delta == was.layers[0].delta && m.layers[1].delta == was.layers[1].delta;
+                };
+                Mesh first; // (the stroke, for the second time below)
+                for (int round = 0; round < 2; ++round) {
+                    uint64_t change = 0;
+                    CHECK(sc.beginStroke(m, "Sculpt", active));
+                    CHECK(sc.keepPlaces(points.size()));
+                    CHECK(kept() == none + points.size() * sizeof(glm::vec3));
+                    m.normalsChange = &change;
+                    sc.layMoves(m, tree, points, moves);
+                    CHECK(!same());
+                    if (round == 0) first = m;
+                    else CHECK(m.positions == first.positions && m.normals == first.normals && m.layers[1].delta == first.layers[1].delta && m.base == first.base);
+                    CHECK(sc.takeBack(m, tree));
+                    m.normalsChange = nullptr;
+                    CHECK(change == 0);
+                    CHECK(same());
+                    CHECK(kept() == none);
+                    m.backTo(stamp);
+                    CHECK(!m.dirty() && m.changeStamp == stamp);
+                    CHECK(sc.endStroke().positions.empty()); // (no step)
+                }
+                // Not kept, or not all of them: no, and the stroke stays, with its record.
+                for (const bool twice : {false, true}) {
+                    CHECK(sc.beginStroke(m, "Sculpt", active));
+                    if (twice) CHECK(sc.keepPlaces(points.size()));
+                    sc.layMoves(m, tree, points, moves);
+                    if (twice) { // (one more point than were kept)
+                        const uint32_t next = uint32_t(points.size());
+                        const glm::vec3 d(0.0f, 0.0f, 0.01f);
+                        sc.layMoves(m, tree, {&next, 1}, {&d, 1});
+                    }
+                    CHECK(!sc.takeBack(m, tree));
+                    CHECK(!same());
+                    CHECK(kept() == none);
+                    UndoRecord r = sc.endStroke();
+                    CHECK(r.positions.indices.size() == points.size() + twice);
+                    m = was;
+                    tree.build(m);
+                }
+                { // moved along with its owner: counted once
+                    Sculptor from;
+                    CHECK(from.keepPlaces(100));
+                    Sculptor to = std::move(from);
+                    CHECK(kept() == none + 100 * sizeof(glm::vec3));
+                }
+                CHECK(kept() == none);
+                // The stroke ends: given back.
+                CHECK(sc.beginStroke(m, "Sculpt", active));
+                CHECK(sc.keepPlaces(points.size()));
+                sc.layMoves(m, tree, points, moves);
+                CHECK(kept() > none);
+                sc.endStroke();
+                CHECK(kept() == none);
+            }
+}
+
 // What the brush on the mesh does with points that may not move: a masked one counts in the dab's plane, a hidden one doesn't. Seen on one dab whose far
 // half rises to a ramp in one mesh and not in the other: where that half is hidden the near half moves the same to the bit, where it is masked it doesn't.
 TEST(screen_sculpt_hidden_points_are_not_in_the_plane_masked_ones_are) {

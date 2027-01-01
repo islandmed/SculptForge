@@ -458,8 +458,11 @@ public:
     // The points the stroke has moved so far, each once: the list endStroke() hands out in the record (moved, never copied).
     const std::vector<uint32_t>& strokePositions() const { return record_.positions.indices; }
     // What moveVertices did in this stroke, undone from its own record: every point where it was, to the bit, the normals and the tree worked out as an undo
-    // step does. The stroke goes on, with nothing in its record. Not for a mesh with sculpt layers (false, nothing done).
+    // step does. The stroke goes on, with nothing in its record. With sculpt layers only what layMoves moved after keepPlaces (else false, nothing done).
     bool takeBack(Mesh& mesh, BVH& bvh);
+    // With sculpt layers the record holds the layer's offsets, and the places worked out from them again may differ in the last bit. So for takeBack the next
+    // layMoves of up to `points` points keeps where it found them, until the stroke ends or is taken back; 0: no longer. False: no memory for them.
+    bool keepPlaces(size_t points);
     // Each point's shell when the mesh has several, else null (also under Dynamic): for the covered-faces test.
     const std::vector<uint32_t>* coverShells(const Mesh& mesh);
     // As coverShells(), for a press on the picture: between strokes, where draft_ still says what the last stroke was.
@@ -891,6 +894,21 @@ private:
     bool frameWanted_ = false; // the next dabSingle records lastFrame
     int layer_ = -1;
     UndoRecord record_;
+    struct Places { // keepPlaces: where record_.positions' points were, in its order; in the pictures' account as long as they are here
+        struct Back { // the core's own function, carried along: the Python module has this header but not the core, and an account of its own would be the wrong one
+            using Give = void (*)(glm::vec3*, size_t);
+            Give give;
+            size_t room;
+            Back() : give(nullptr), room(0) {} // (written out: defaults at the members don't count yet inside Sculptor)
+            Back(Give g, size_t r) : give(g), room(r) {}
+            void operator()(glm::vec3* p) const { give(p, room); }
+        };
+        std::unique_ptr<glm::vec3[], Back> at;
+        size_t count = 0;
+        size_t room() const { return at ? at.get_deleter().room : 0; }
+        bool make(size_t points);
+        void drop() { at.reset(), count = 0; }
+    } places_;
     // A bit per vertex: recorded in record_'s positions / mask / colours (cleared from those lists).
     std::vector<uint64_t> touched_, masked_, colored_;
     std::vector<uint64_t> grouped_; // a bit per triangle: recorded in record_.facegroups
