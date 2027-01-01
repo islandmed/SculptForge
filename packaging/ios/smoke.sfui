@@ -38,3 +38,18 @@ click "Linear##tablet_curve"
 wait 0.2
 expect_value tablet_curve_gamma == 1
 shot 07-tablet-linear
+# The Pencil without hover: a colour tapped on the left shelf, then one press on the model, its motion and touch in one frame. It paints.
+key escape
+wait 0.2
+run set_color color=ff0000
+action draw.paint
+expect_value paint_mode == 1
+pen_tap "##secondary"
+pen_tap "##secondary"
+remember undo_steps u0
+pen_press 0.45 0.45 0.8 land
+pen_sample 0.50 0.45 0.8
+pen_sample 0.55 0.45 0.8
+pen_lift
+expect_value undo_steps == $u0+1
+shot 08-pencil-first-stroke
