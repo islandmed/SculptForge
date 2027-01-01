@@ -44,7 +44,7 @@ struct ScreenSculpt::AtEdge {
             Ball& b = balls.emplace_back();
             b.at = d.kernel.center, b.far = far * far;
             if (g.images[i]) b.other = g.images[i]->inversePoint(d.kernel.center), b.twice = true;
-            b.across = d.kernel.viewFalloff; // (it reaches along the line of sight: no ball holds all it can touch)
+            b.across = d.kernel.viewFalloff || kEveryDab; // (it reaches along the line of sight: no ball holds all it can touch)
         }
     }
     // Where a dab, and its image, can do anything to a point. Most points are in hardly any dab's: asked first, for they are many times as quick to ask as the dab.

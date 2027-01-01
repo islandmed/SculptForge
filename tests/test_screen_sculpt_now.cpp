@@ -94,6 +94,18 @@ bool masked = false;           // ... and the points above the middle are held, 
 bool seam = false;             // the strokes lie over x = 0 instead, and it's the points right of it that are held
 float heldAt(const glm::vec3& p) { return seam ? std::clamp(0.5f - 8.0f * p.x, 0.0f, 1.0f) : masked ? std::clamp(0.5f - 8.0f * p.y, 0.0f, 1.0f) : 1.0f; }
 bool twice = false;            // ... and every stroke has its image across x = 0
+BrushType waits = BrushType::Standard; // the waiting strokes' brush
+// ... or one with a rule that reads what a point keeps from dab to dab: where the stroke found it, its note and its normal.
+struct Keeps : ScreenSculpt::Rule {
+    Keeps() { normals = remembers = true; }
+    glm::vec3 offset(const ScreenSculpt::OnMesh& d, const ScreenSculpt::Point& p) const override {
+        const float t = 1.0f - glm::distance(p.x, d.kernel.center) / d.kernel.r;
+        if (!(t > 0.0f)) return glm::vec3(0.0f);
+        p.note += t;
+        return (p.normal * (0.02f / (1.0f + p.note)) + (p.from - p.x) * 0.1f) * (d.share * t);
+    }
+};
+bool rules = false;
 bool card = true;              // the picture is the card's, as in the app nearly always; else worked out here
 glm::vec3 eye() { return {0.0f, 0.0f, near ? 5.2f : 4.0f}; }
 ScreenSculpt::View view() {
@@ -163,12 +175,19 @@ struct Waiting {
     ScreenSculpt::Weight held() const {
         return [this](uint32_t v) { return heldAt(start.positions[v]); };
     }
+    ScreenSculpt::Dab waiting(float y) const {
+        ScreenSculpt::Dab d = dabAt(edge - 10.0f, y, 90.0f, carved);
+        d.brush = waits;
+        if (rules) d.rule = std::make_shared<Keeps>();
+        return d;
+    }
+    PlaneKernel landed{}; // the last press's
     void begin(ScreenSculpt& first) { // (its points go on to the stroke after it, so each press needs one of its own)
         CHECK(first.begin(view(), depth));
         first.roam();
         if (twice) CHECK(first.mirror(acrossX()));
         first.ground(start, share, nullptr, masked || seam ? held() : ScreenSculpt::Weight{}, false, {}, nullptr, twins.get());
-        for (int i = 0; i < 12; ++i) CHECK(first.dab(dabAt(edge - 10.0f, mid + float(i) - 6.0f, 90.0f, carved)));
+        for (int i = 0; i < 12; ++i) CHECK(first.dab(waiting(mid + float(i) - 6.0f)));
     }
     // Where the next stroke's press lands, and how far that is from the mesh's own there, in the brush's radius.
     float apart(float x, const std::shared_ptr<MeshNow>& now, size_t* asked = nullptr, float y = 0.0f, float r = 60.0f) {
@@ -186,6 +205,7 @@ struct Waiting {
         if (asked) *asked += next.atEdges();
         if (next.edgeCells().times) cells = next.edgeCells();
         const PlaneKernel k = next.onMesh(nullptr, nullptr)[0].kernel;
+        landed = k;
         const float size = near ? glm::distance(hit.position, eye()) * std::tan(0.5f * kAngle) * 2.0f / float(kHigh) : kPx; // (a pixel's, where it lies)
         return std::max(glm::distance(k.center, hit.position), std::abs(k.r - r * size)) / (r * size);
     }
@@ -325,6 +345,30 @@ TEST(screen_sculpt_a_press_on_a_coarse_surface_of_a_heavy_model_does_not_go_thro
         CHECK(worst < 0.15f);
     }
     share = 4, rear = thin = 0, near = twice = three = false;
+}
+
+// A point skips the waiting dabs that can't touch it: every place is the same to the bit as with none skipped.
+TEST(screen_sculpt_a_press_at_an_edge_is_the_same_to_the_bit_whether_points_skip_far_dabs_or_not) {
+    int met = 0, nth = 0;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay, BrushType::Crease, BrushType::Flatten, BrushType::SharpCrease, BrushType::Pinch, BrushType::Standard})
+        for (const int way : {0, 1, 2, 3, 4}) {
+            share = 32, rear = 16, rules = nth++ >= 30, waits = brush, near = way == 1, twice = way == 2 || way == 4, masked = way >= 3, three = false, thin = 0;
+            Waiting w(way != 4, true, 200);
+            const auto now = std::make_shared<MeshNow>(w.m, false);
+            now->sparse = sparseOf(w.m);
+            for (const float y : {-12.7f, 33.9f})
+                for (float x = w.edge - 40.0f; x < w.edge + 20.0f; x += 4.3f) {
+                    PlaneKernel k[2];
+                    float off[2];
+                    for (const int every : {0, 1}) ScreenSculpt::kEveryDab = every, w.landed = {}, off[every] = w.apart(x, now, nullptr, y, 15.0f), k[every] = w.landed;
+                    ScreenSculpt::kEveryDab = false;
+                    CHECK(off[0] == off[1]);
+                    CHECK(k[0].center == k[1].center && k[0].r == k[1].r && k[0].areaNormal == k[1].areaNormal && k[0].areaCenter == k[1].areaCenter);
+                    met += w.cells.times > 0;
+                }
+        }
+    CHECK(met > 0);
+    share = 4, rear = 0, waits = BrushType::Standard, near = twice = masked = rules = false;
 }
 
 // (Nor is a model looked through twice that has no coarse surface: its points go along already, and a dab at an edge would be twice as dear for nothing.)

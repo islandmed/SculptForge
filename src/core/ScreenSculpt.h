@@ -427,6 +427,7 @@ public:
         float shortOf = 0.0f;
     };
     const EdgeCells& edgeCells() const { return edgeCells_; }
+    static inline bool kEveryDab = false; // tests: at an edge a point goes through every waiting dab, also those that can't touch it
     void pickWith(std::shared_ptr<Picker> picker) { picker_ = std::move(picker), asking_ = {}; } // after begin(); null: what it borrows is another's from here on
 
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
