@@ -78,6 +78,7 @@ void App::StrokeSolver::start() {
     allPoints = t && t->checkpointNext(app.doc_.mesh);
     timeline = Timeline::Prepared();
     boxStroke = 0;
+    meshRight.begin(finalize && !goBack ? app.doc_.sculptor.strokeId() : 0);
     {
         std::lock_guard<std::mutex> lock(mutex_);
         pending_ = true;
@@ -234,6 +235,13 @@ void App::StrokeSolver::loop() {
             app.doc_.sculptor.flushDraft(app.doc_.mesh, app.doc_.bvh);
             endWorkSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         }
+        if (finalize && !dropped && !back()) { // who only reads the mesh may begin: all that follows only reads it too
+            const Sculptor& sc = app.doc_.sculptor;
+            if (painted) app.screenFirstHoldStage(7, *lay); // (tests: Undo comes between that look and the word)
+            if (sc.normalsPending() || sc.draftPending()) SDL_Log("stroke: WRONG: normals are still owed at its end");
+            else if (App::undoBroken() == 5) meshRight.rightWhateverCame(sc.strokeId());
+            else if (meshRight.right(sc.strokeId()) && app.meshRightWanted_.load(std::memory_order_relaxed)) wakeMainLoop();
+        }
         dabSeconds = batch.empty() ? 0.0 : spent / double(batch.size());
         const auto prepStart = std::chrono::steady_clock::now();
         uploadReady = !dropped && !back() && prepare && !(laySteps > 0 && stopPacking) && app.renderer_.prepareStrokeUpload(uploadId, app.doc_.mesh, upload, app.doc_.sculptor.strokeCurvature());
@@ -354,6 +362,40 @@ void App::layGo() {
     if (solver_) solver_->grabHeld = false;
 }
 
+uint64_t App::strokeMeshRight() const {
+    if (!solver_) return 0;
+    if (const auto& p = solver_->held) // (Undo may have it already)
+        if (const int turn = p->lay->turn.load(); turn == PictureStroke::Dropped || turn == PictureStroke::Back) return 0;
+    return solver_->meshRight.stroke();
+}
+
+bool App::meshRightSaid() const { return solver_ && solver_->meshRight.stroke(); }
+
+bool App::meshHold(MeshReaders::Reader reader) {
+    if (solverBusy() && !strokeMeshRight()) return false;
+    if (drag_ == Drag::Stroke && screenFirst_ != ScreenFirst::Painting) return false; // (its dabs go onto the mesh)
+    return meshReaders_.hold(std::move(reader)), true;
+}
+
+bool App::meshMayWrite() {
+    if (meshReaders_.none() || meshReaders_.mayWrite(double(SDL_GetTicksNS()) * 1e-9)) return true;
+    return redrawIn(0.0), false;
+}
+
+void App::meshReadForTests() {
+    const char* v = pictureHoldOver_ ? nullptr : std::getenv("SF_MESH_READ");
+    const bool ends = v && std::string_view(v) == "ends";
+    if (!ends && !(v && std::string_view(v) == "stays")) return meshRelease("test");
+    meshRightWanted_ = true;
+    const uint64_t stroke = strokeMeshRight();
+    if (!stroke || stroke == meshReadStroke_) return;
+    MeshReaders::Reader r;
+    r.name = "test", r.seconds = 1e9, r.undoEnds = ends;
+    r.ask = [this] { ++meshReadsAsked_; };
+    r.finish = [this] { ++meshReadsFinished_; };
+    if (meshHold(std::move(r))) meshReadStroke_ = stroke, ++meshReads_, meshReadHash_ = meshStateHash(doc_.mesh);
+}
+
 bool App::solverBusy() const { return solver_ && solver_->busy(); }
 
 // It can get done in the middle of a frame, after that frame's pumpStroke. Its points wait for the last lay: synced here, they would all go up on this
@@ -438,6 +480,7 @@ bool App::settleStrokes() {
         bool was = std::exchange(now, true);
         ~Settling() { now = was; }
     } settling{settling_};
+    meshReadOver(); // (whoever asks is about to change the mesh, or to write it out)
     // A held press replays as a stroke of its own, which can hold the next press again: until nothing is left.
     // (Draining is asked beside the active stroke: were it ever true alone, a replayed press would be held again each round.)
     while (strokeInHand() || strokesWaiting()) {
@@ -649,6 +692,7 @@ void App::commitSolverBatch(bool lastLayNext) {
     SF_SPAN("commit batch");
     StrokeSolver& s = *solver_;
     s.done = false;
+    if (!s.wentBack) s.meshRight.none(); // (else Undo has said so)
     if (std::exchange(s.wentBack, false)) { // (Undo: the mesh is as the card has it)
         s.finalize = s.uploadReady = false, solverStuck_ = false;
         return;
