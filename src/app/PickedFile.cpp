@@ -179,7 +179,10 @@ KeptFile keepPicked(const std::filesystem::path& incoming, const std::filesystem
     KeptFile kept;
     std::error_code ec;
     std::filesystem::path to = full(name);
-    for (int n = 2; std::filesystem::exists(to, ec); ++n) {
+    for (int n = 2;; ++n) {
+        const bool there = std::filesystem::exists(to, ec);
+        if (ec) return {}; // (can't tell: never risk the file that may be there)
+        if (!there) break;
         const bool now = std::find(taken.begin(), taken.end(), text(to)) != taken.end();
         const Keep choice = keepChoice(sameContent(incoming, to), work, now);
         if (choice == Keep::Same) {

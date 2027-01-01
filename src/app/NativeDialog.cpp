@@ -168,7 +168,7 @@ struct PickedCopy {
 // One picked file into `dir` under a name that says its kind (PickedFile.h); "" = refused, with the reason for the app to show.
 std::string takeIn(const char* uri, const std::filesystem::path& dir, const std::string& patterns, const std::vector<std::string>& taken) {
     std::error_code ec;
-    const std::filesystem::path incoming = dir / "incoming.part";
+    const std::filesystem::path incoming = dir / kPickedIncoming;
     if (!copyIn(uri, incoming)) {
         SDL_Log("Couldn't copy %s: %s", uri, SDL_GetError());
         std::filesystem::remove(incoming, ec);
@@ -276,6 +276,7 @@ void answerNext(std::string path) {
 }
 
 int requested() { return g_requested; }
+void setPickedNote(const char* text) { g_pickedNote = text; }
 const char* takePickedNote() { return g_pickedNote.exchange(nullptr); }
 Kind lastKind() { return Kind(g_lastKind.load()); }
 
