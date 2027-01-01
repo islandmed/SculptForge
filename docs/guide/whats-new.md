@@ -1041,7 +1041,7 @@ line: Tool > Reshape > Noise > Make Noise adds Bumps, Ridges, Cells or a tiled a
 action: guide:sculpting.md#noise
 ```
 
-- **Auto-masking** (**Sculpt > Brush > Auto-masking**): keeps each brush to the surface you want, without painting a mask: back faces, cavities (or ridges), the face group where the stroke begins, the connected surface, or the view angle, each with its own strength and curve. Every brush keeps its own. Requested by foirgairwolf; the Mask brush takes them too, reported by a member.
+- **Auto-masking** (**Sculpt > Brush > Auto-masking**): keeps each brush to the surface you want, without painting a mask: back faces, cavities (or ridges), the face group where the stroke begins, the connected surface, or the view angle, each with its own strength and curve. Every brush keeps its own. Requested by foirgairwolf; for the Mask brush, a member.
 - **Freeze Levels**: change the base of a Part with subdivision levels (remesh it, edit its polygons) and **Unfreeze Levels** puts the sculpted detail back on new levels (**Tool > Geometry**, Levels).
 - **Noise** (**Tool > Reshape > Noise > Make Noise**): Bumps, Ridges, Cells or a tiled alpha over the whole Part, with a curve, a live preview that changes nothing until **Apply**, **Mask** and **Unmask by noise**, and presets you can save in the Library. Works on micro levels too.
 - **Watch a USD file** (**File > Watch USD file...**): opens a USD file as Parts and reloads them each time the file is saved again, so a scene from another program stays in step while you sculpt. A Part you changed here asks first.
