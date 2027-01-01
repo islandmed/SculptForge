@@ -666,12 +666,12 @@ void App::screenFirstTwins() {
     ++a.frames, a.ms += took, a.worst = std::max(a.worst, took);
     if (a.positions.size() == n) {
         a.making = std::async(std::launch::async, [positions = std::move(a.positions), used = std::move(a.used), copy = a.copy, stamp = a.stamp] {
-            const Uint64 t1 = SDL_GetTicksNS();
+            const auto t1 = std::chrono::steady_clock::now(); // (SDL's clock starts anew when the app closes, and this may end after that)
             LowerThreadPriority lower;
             ThreadPool own(std::max(1, ThreadPool::shared().threads() / 2)); // (the frame's work never waits for this one's, or goes on one thread for it)
             PoolInstead beside(own);
             auto made = ScreenSculpt::twins(positions, used, copy, stamp);
-            SDL_Log("picture stroke: twins made at rest in %.1f ms on %d threads, %.0f MB kept, %.0f MB while made", msSince(t1), own.threads(), double(made->of.size()) * sizeof(uint32_t) * 1e-6,
+            SDL_Log("picture stroke: twins made at rest in %.1f ms on %d threads, %.0f MB kept, %.0f MB while made", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(), own.threads(), double(made->of.size()) * sizeof(uint32_t) * 1e-6,
                     double(positions.size()) * (sizeof(glm::vec3) + 1 + (made->exact ? 2 + 2 * sizeof(uint32_t) : 1 + 3 * sizeof(uint32_t))) * 1e-6);
             return made;
         });
