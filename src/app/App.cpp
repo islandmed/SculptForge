@@ -2033,7 +2033,11 @@ float App::baseUiScale() const {
 float App::unitsPerPoint() const {
     if (touchDisplay_.w > 0 || displayScaleOverride_ > 0.0f) return displayScaleOverride_ > 0.0f ? displayScaleOverride_ : 1.0f; // (UI tests)
     const float density = window_ ? SDL_GetWindowPixelDensity(window_) : 0.0f, scale = window_ ? SDL_GetWindowDisplayScale(window_) : 0.0f;
-    return density > 0.0f && scale > 0.0f ? scale / density : 1.0f;
+    int w = 0, h = 0;
+    if (window_) SDL_GetWindowSize(window_, &w, &h);
+    // (the interface is laid out in window units, but in pixels while a UI test runs: on an iPad two to a point)
+    const float units = w > 0 && ImGui::GetIO().DisplaySize.x > 0.0f ? ImGui::GetIO().DisplaySize.x / float(w) : 1.0f;
+    return density > 0.0f && scale > 0.0f ? units * scale / density : units;
 }
 
 float App::shortSidePoints() const {
