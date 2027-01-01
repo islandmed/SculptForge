@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <functional>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace sf {
@@ -40,8 +41,8 @@ public:
     void askAgain() { refused_ = besideRefused_ = 0; } // (the brush was put away: the next time it is in hand the card may have the room)
     static size_t bytesFor(size_t slots) { return (slots / size_t(kWide) + 1 + size_t(kStrip)) * size_t(kWide) * 16; }
     size_t bytes() const { return places_ ? (size_t(high_) + kStrip) * size_t(kWide) * 16 : 0; } // (without the room beside)
-    // Room for the places once more, for a drag that begins before the mesh has the one before it: `keepBeside` copies them as they are, `goBack` has them
-    // again (that drag was dropped). Made while the view rests too, given back alone. True: there is more to do.
+    // Room for the places once more, for a drag that begins before the mesh has the one before it: `keepBeside`, straight after `behind`, copies them as the
+    // one before left them, `goBack` has them and its steps' count again (the later drag was dropped). Made while the view rests too, given back alone. True: there is more to do.
     bool restBeside(bool wanted);
     bool beside() const { return beside_ != 0; }
     bool besideRefused() const { return besideRefused_ != 0 && besideRefused_ == slots_; }
@@ -51,8 +52,8 @@ public:
     void release();
 
     // A drag begins, on a mesh of so many clusters.
-    void begin(size_t clusters) { kept_.assign(clusters, 0), besideKept_.clear(), to_ = 0, on_ = true; }
-    void behind() { to_ = 0; } // the next drag, from where all steps of this one left the points
+    void begin(size_t clusters) { kept_.assign(clusters, 0), besideKept_.clear(), to_ = lastTo_ = 0, on_ = true; }
+    void behind() { lastTo_ = std::exchange(to_, 0); } // the next drag, from where all steps of this one left the points
     void end() { on_ = false, besideKept_.clear(); }
     bool on() const { return on_; }
     size_t to() const { return to_; } // the last drag's steps that are in the places, counted from its first
@@ -72,7 +73,7 @@ private:
     Stage stage_ = Stage::None;
     GLuint places_ = 0, strip_ = 0, placesFbo_ = 0, stripFbo_ = 0, vao_ = 0, first_ = 0, step_ = 0;
     int high_ = 0;
-    size_t slots_ = 0, to_ = 0, refused_ = 0;
+    size_t slots_ = 0, to_ = 0, lastTo_ = 0, refused_ = 0; // (lastTo_: the steps of the drag before the last `behind`)
     bool on_ = false, failed_ = false, linked_ = false;
     std::vector<uint8_t> kept_; // per cluster
     GLuint beside_ = 0, besideFbo_ = 0;

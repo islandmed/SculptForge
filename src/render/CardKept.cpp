@@ -281,7 +281,7 @@ bool CardKept::keepBeside(const UploadOrder& order) {
         else to = std::max(to, last);
     }
     copy();
-    besideKept_ = kept_, besideTo_ = to_;
+    besideKept_ = kept_, besideTo_ = lastTo_; // (to_ counts the drag that begins)
     return true;
 }
 

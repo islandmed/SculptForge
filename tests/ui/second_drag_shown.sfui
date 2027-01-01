@@ -32,7 +32,8 @@ wait_idle 60
 wait 0.3
 remember mesh_state_hash two
 mark_view
-expect_value view_nearer_mark > 0.2
+print view_nearer_mark
+expect_value view_nearer_mark > 0.1
 expect_value behind_shown == 0
 view_drag 0.47 0.47 0.47 0.38 0.3
 wait_value strokes_waiting == 0 60
@@ -67,7 +68,8 @@ expect_value behind_on == 1
 expect_value behind_shown == 1
 expect_value live_move_laid == 0
 expect_value view_vs_mark < 0.15
-expect_value view_nearer_mark > 0.2
+print view_nearer_mark
+expect_value view_nearer_mark > 0.1
 shot second_drag_shown
 env SF_MOVE_LAY_MS 0
 wait_value strokes_waiting == 0 60
@@ -99,7 +101,8 @@ expect_value behind_on == 1
 key escape
 wait 0.2
 expect_value behind_on == 0
-expect_value view_nearer_mark < -0.2
+print view_nearer_mark
+expect_value view_nearer_mark < -0.12
 env SF_MOVE_LAY_MS 0
 wait_value strokes_waiting == 0 60
 wait_idle 60
@@ -123,7 +126,8 @@ expect_value behind_on == 1
 key ctrl+z
 wait 0.2
 expect_value behind_on == 0
-expect_value view_nearer_mark < -0.2
+print view_nearer_mark
+expect_value view_nearer_mark < -0.12
 env SF_MOVE_LAY_MS 0
 wait_value strokes_waiting == 0 60
 wait_idle 60

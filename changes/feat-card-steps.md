@@ -7,3 +7,4 @@ tour: none
 - Lifting the pen in the middle of a long drag puts it on the model sooner.
 - Lifting the pen after a drag on a very heavy model no longer holds the picture for a moment.
 - Move over a fully masked area costs nothing any more: it sent the same points to the graphics card in every frame.
+- A second drag with Elastic Grab shows at once, even while the model is still taking in the first.

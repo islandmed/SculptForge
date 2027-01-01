@@ -139,7 +139,7 @@ bool pressMeets(CardPick& pick, const CardKeptPoints& points, GLuint indices, co
                 const CardPick::Said said = pick.at(points, eye.view(), proj, 0, fronts, [&] {
                     gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, indices);
                     for (uint32_t c = 0; c < order.clusters().size(); ++c)
-                        if (ClusterBounds b = bounds[c]; b.radius += 0.8f, insideFrustum(near, b)) // (no drag here goes farther)
+                        if (insideFrustum(near, bounds[c]))
                             gl::DrawElementsBaseVertex(GL_TRIANGLES, GLsizei(order.clusterTriangles(c) * 3), GL_UNSIGNED_SHORT, reinterpret_cast<const void*>(size_t(order.firstTriangle(c)) * 3 * sizeof(uint16_t)),
                                                    GLint(order.clusters()[c].firstVertex));
                 }, place);
@@ -358,7 +358,14 @@ int kept() {
                 keep.end();
                 send(list);
             }
-            ok = pressMeets(pick, {vao, grid.origin, grid.step}, indices, order, bounds, d.mesh, d.bvh, wrong);
+            std::vector<ClusterBounds> shown(bounds.size()); // (round the points as they are drawn: a drag takes some a good way off)
+            for (size_t c = 0; c < shown.size(); ++c) {
+                const auto& k = order.clusters()[c];
+                AABB b;
+                for (size_t s = k.firstVertex; s < k.firstVertex + k.vertexCount && s < order.size(); ++s) b.expand(glm::vec3(chained[0][s]));
+                shown[c].center = b.center(), shown[c].radius = 0.5f * glm::length(b.max - b.min) + 1e-3f;
+            }
+            ok = pressMeets(pick, {vao, grid.origin, grid.step}, indices, order, shown, d.mesh, d.bvh, wrong);
             bad += !ok;
             card.dropSteps();
         }
