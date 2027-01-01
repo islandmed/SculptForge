@@ -5,3 +5,4 @@ wait 1.5
 expect_value whats_new_open == 1
 expect_value appeal_repair_update == 0
 expect_text "New since 0.11.1"
+shot start_with_whats_new

@@ -6,6 +6,7 @@ wait 1.5
 expect_value whats_new_open == 0
 # ... and such an update doesn't open with the membership appeal either (the next start has it again).
 expect_value appeal_repair_update == 1
+shot start_without_whats_new
 # Help > What's New still opens it.
 action help.whats_new
 wait 0.6
