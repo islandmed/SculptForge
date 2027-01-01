@@ -317,6 +317,7 @@ private:
     // frame while pushed (spacemouse_jitter on, the default). Off, a held value stays exactly as set: a model that
     // never reports its release (the app counts the cap as let go after kSpaceMouseReportTimeout).
     bool spaceMouseJitter_ = true;
+    bool virtualSpaceMousePro_ = false; // spacemouse_pro: the virtual device is a SpaceMouse Pro
     unsigned spaceMouseFrame_ = 0;
     void writeVirtualAxes();
     void spaceMouseEchoFrame(float dt);

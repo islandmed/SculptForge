@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/SpaceMouse.h"
 
+#include "core/HidProbe.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -67,6 +69,69 @@ bool isSpaceMouseDevice(uint16_t vendor, uint16_t product, const std::string& na
     return false;
 }
 
+const std::array<SpaceMouseProButton, kSpaceMouseProButtons> kSpaceMousePro{{
+    {0, "Menu", "ui.quickmenu"},
+    {1, "Fit", "view.frame"},
+    {2, "T (top)", "view.top"},
+    {4, "R (right)", "view.right"},
+    {5, "F (front)", "view.front"},
+    {8, "Roll view", kSmRollView},
+    {12, "1", ""},
+    {13, "2", ""},
+    {14, "3", ""},
+    {15, "4", ""},
+    {22, "Esc", kSmKeyEscape},
+    {23, "Alt", kSmKeyAlt},
+    {24, "Shift", kSmKeyShift},
+    {25, "Ctrl", kSmKeyCtrl},
+    {26, "Rotation lock", kSmLockRotation},
+}};
+
+int spaceMouseProIndex(int bit) {
+    for (size_t i = 0; i < kSpaceMousePro.size(); ++i)
+        if (kSpaceMousePro[i].bit == bit) return int(i);
+    return -1;
+}
+
+bool isSpaceMousePro(uint16_t vendor, uint16_t product) {
+    if (vendor == kVendorLogitech) return product == 0xC62B;
+    return vendor == kVendor3Dconnexion && (product == 0xC631 || product == 0xC632 || product == 0xC638 || product == 0xC652);
+}
+
+std::array<std::string, kSpaceMouseProButtons> SpaceMouseSettings::defaultProButtons() {
+    std::array<std::string, kSpaceMouseProButtons> out;
+    for (size_t i = 0; i < out.size(); ++i) out[i] = kSpaceMousePro[i].action;
+    return out;
+}
+
+bool SpaceMouseReports::feed(const uint8_t* data, size_t len) {
+    if (!data || len < 2) return false;
+    const uint8_t id = data[0];
+    const HidParsed p = parseSpaceMouseReport(id, data, len);
+    if (p.kind == HidParsed::kUnknown || !p.idPrefixed) return false;
+    if (p.kind == HidParsed::kButtons) {
+        buttons_ = p.buttons;
+        return true;
+    }
+    if (p.kind == HidParsed::kRotation) turnsApart_ = true;
+    const size_t first = p.kind == HidParsed::kRotation ? 3 : 0;
+    for (size_t i = 0; i < 3; ++i) raw_[first + i] = p.v[i];
+    if (p.kind == HidParsed::kTranslation && !turnsApart_ && len >= 13) {
+        const uint8_t turn = 2; // the same three numbers, read as a turn
+        std::array<uint8_t, 7> rest{turn};
+        std::copy(data + 7, data + 13, rest.begin() + 1);
+        const HidParsed r = parseSpaceMouseReport(turn, rest.data(), rest.size());
+        for (size_t i = 0; i < 3; ++i) raw_[3 + i] = r.v[i];
+    }
+    return true;
+}
+
+std::array<float, kSmAxes> SpaceMouseReports::axes() const {
+    std::array<float, kSmAxes> out{};
+    for (size_t i = 0; i < out.size(); ++i) out[i] = std::clamp(float(raw_[i]) / kSpaceMouseFullScale, -1.0f, 1.0f);
+    return out;
+}
+
 Json toJson(const SpaceMouseSettings& s) {
     Json j = Json::object();
     j.set("enabled", s.enabled);
@@ -76,12 +141,16 @@ Json toJson(const SpaceMouseSettings& s) {
     for (bool b : s.invert) invert.push(b);
     j.set("invert", invert);
     j.set("turntable", s.turntable);
+    j.set("lockRotation", s.lockRotation);
     j.set("dominant", s.dominant);
     j.set("holdWhileStroking", s.holdWhileStroking);
     j.set("releaseTimeout", s.releaseTimeout);
     Json buttons = Json::array();
     for (const std::string& b : s.buttons) buttons.push(b);
     j.set("buttons", buttons);
+    Json pro = Json::array();
+    for (const std::string& b : s.proButtons) pro.push(b);
+    j.set("proButtons", pro);
     return j;
 }
 
@@ -95,12 +164,16 @@ void fromJson(const Json& j, SpaceMouseSettings& s) {
     if (const Json& inv = j["invert"]; inv.isArray())
         for (size_t i = 0; i < s.invert.size() && i < inv.size(); ++i) s.invert[i] = inv[i].asBool(s.invert[i]);
     s.turntable = j["turntable"].asBool(s.turntable);
+    s.lockRotation = j["lockRotation"].asBool(s.lockRotation);
     s.dominant = j["dominant"].asBool(s.dominant);
     s.holdWhileStroking = j["holdWhileStroking"].asBool(s.holdWhileStroking);
     s.releaseTimeout = j["releaseTimeout"].asBool(s.releaseTimeout);
     if (const Json& b = j["buttons"]; b.isArray())
         for (size_t i = 0; i < s.buttons.size() && i < b.size(); ++i)
             if (b[i].isString()) s.buttons[i] = b[i].asString();
+    if (const Json& b = j["proButtons"]; b.isArray())
+        for (size_t i = 0; i < s.proButtons.size() && i < b.size(); ++i)
+            if (b[i].isString()) s.proButtons[i] = b[i].asString();
 }
 
 namespace {
@@ -160,6 +233,7 @@ SpaceMouseMotion spaceMouseMotion(const std::array<float, kSmAxes>& axes, float 
     dt = std::min(dt, kSpaceMouseMaxStep);
     std::array<float, kSmAxes> v{};
     for (int i = 0; i < kSmAxes; ++i) v[i] = spaceMouseDeadZone(axes[i], s.deadZone) * (s.invert[i] ? -1.0f : 1.0f);
+    if (s.lockRotation) v[kSmRx] = v[kSmRy] = v[kSmRz] = 0.0f; // (nor can a turn win the dominant axis)
     if (s.turntable) v[kSmRy] = 0.0f; // (a roll can't win the dominant axis either)
     if (s.dominant) {
         int best = 0;

@@ -4885,6 +4885,12 @@ constexpr Entry kFrench[] = {
      "Arrêter quand le capuchon ne signale plus rien"},
     {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
      "Certains anciens modèles ne signalent jamais que le capuchon a été relâché : la vue continuerait à dériver à la dernière vitesse. Activé : un capuchon qui n'a pas changé du tout pendant un tiers de seconde est considéré comme relâché. Désactivé : le dernier signal reste toujours valable."},
+    {"Rotation lock",
+     "Verrou de rotation"},
+    {"The cap only pans and zooms: twisting, tilting and rolling it do nothing. A SpaceMouse Pro has a key for it.",
+     "La molette ne fait que déplacer et zoomer : la tourner ou l'incliner ne fait rien. Le SpaceMouse Pro a une touche pour cela."},
+    {"Plug it in. 3DxWare can stay on: SculptForge reads the SpaceMouse beside it.",
+     "Branchez-le. 3DxWare peut rester actif : SculptForge lit le SpaceMouse en parallèle."},
     {"Hold during strokes", "Bloquer pendant les traits"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

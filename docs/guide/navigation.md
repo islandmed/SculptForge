@@ -260,8 +260,9 @@ The button stays orange while you drag. **Frame** is also in the **View** menu a
 ## SpaceMouse (experimental)
 
 A 3Dconnexion SpaceMouse lets one hand move the view while the other holds the pen. SculptForge reads it
-directly as a USB device, without 3Dconnexion's driver or SDK, so this is **experimental**: it has been tested
-with simulated input only, not yet with a real SpaceMouse. Tell us how it works with yours
+directly as a USB device, without 3Dconnexion's SDK (on Windows, 3Dconnexion's driver may run or not). This is
+**experimental**: it has been tried with a real SpaceMouse Pro on Windows; other models and systems have been tested with
+simulated input only. Tell us how it works with yours
 ([GitHub issue #6](https://github.com/islandmed/SculptForge/issues/6)).
 
 Plug it in and it works: **Edit > Preferences > Input** shows its name under **SpaceMouse (experimental)**, with live
@@ -290,6 +291,7 @@ pen while they turn the view, and that works best, but you don't have to.
 - **Speed**: how fast the view moves for the same push.
 - **Dead zone**: how far the cap must move before anything happens (8% by default), so a hand resting on it
   doesn't drift the view. The live bars turn orange once an axis is past it.
+- **Rotation lock**: the cap only pans and zooms.
 - **Lock rotation to turntable**: the model stays upright; twisting turns it about the world's up axis and
   rolling the cap does nothing.
 - **Hold during strokes** (on by default): while you sculpt, paint or mask, the SpaceMouse leaves the view alone and
@@ -308,15 +310,18 @@ pen while they turn the view, and that works best, but you don't have to.
   [Controller buttons](shortcuts.md#controller-buttons).
 - **SpaceMouse defaults** puts everything back.
 
+**SpaceMouse Pro (Windows):** its keys are listed by what is printed on them. **Menu** opens the Quick Menu, **Fit** frames the
+model, **T**, **R** and **F** show the top, right and front, the roll key turns the view a quarter turn, and the rotation
+lock key is **Rotation lock**. **Esc**, **Alt**, **Shift** and **Ctrl** are the keyboard's keys for as long as you hold them, during a
+stroke too: Shift smooths and Ctrl masks without a hand on the keyboard. **1** to **4** are free for you.
+
 These settings save themselves.
 
 **If SculptForge doesn't see it** (Preferences says "No SpaceMouse found"):
 
-- **Windows:** 3Dconnexion's driver, 3DxWare, can keep the device to itself, and may also move the view on its
-  own as it does in other programs. Quit 3DxWare (its tray icon, or stop the **3DxService** service in Task
-  Manager > Services), unplug the SpaceMouse and plug it back in. Without 3DxWare, Windows treats the SpaceMouse as
-  a game controller, which is how SculptForge reads it. If SculptForge sees the SpaceMouse with 3DxWare running,
-  give the buttons a job in only one of the two places, or one press does two things.
+- **Windows:** 3Dconnexion's driver, 3DxWare, can stay on: SculptForge reads the SpaceMouse's reports beside it (Windows
+  Raw Input). Unplug the SpaceMouse and plug it back in. Give a button a job in only one of the two places, or one press
+  does two things.
 - **macOS:** the same applies to 3DxWare for Mac (its DriverKit extension): quit it (or uninstall it). If the
   driver had the device to itself when SculptForge started, SculptForge tries to open it again every few seconds, so
   it picks the SpaceMouse up once the driver lets go; if it doesn't, plug the SpaceMouse in again.
