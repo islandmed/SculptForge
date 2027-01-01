@@ -5551,6 +5551,10 @@ private:
     bool keyNavMoving() const { return keyNavMoving_; }
     bool spaceMouseMoving() const { return spaceMouseMoving_; } // keep frames coming while the cap is pushed
     bool spaceMouseDeflected() const; // the cap is pushed past the dead zone now (an axis event worth a frame)
+    bool spaceMousePro_ = false;               // the open one has a SpaceMouse Pro's keys (core/SpaceMouse.h kSpaceMousePro)
+    std::unordered_map<int, std::string> spaceMouseKeys_; // its buttons held as keyboard keys: button -> kSmKey...
+    bool spaceMouseButtonKey(int button, const std::string& id); // true when ID is one of those keys (now held)
+    void spaceMouseToggleLock();
     void drawSpaceMouseSection();             // Preferences > Input > SpaceMouse
     SDL_Joystick* spaceMouse_ = nullptr;
     SDL_JoystickID spaceMouseId_ = 0;

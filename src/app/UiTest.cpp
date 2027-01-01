@@ -535,6 +535,8 @@
 //                            scroll: only the wheel, from the cap's first stir (inside the dead zone) and on for a
 //                            quarter second after it is let go (stragglers; fenix's slow tilt, 11-06)
 //   spacemouse_unplug        unplug it
+//   spacemouse_pro           the next one plugged in is a SpaceMouse Pro (046D:C62B), its buttons numbered as the device
+//                            does: spacemouse_button 2 is Fit (core/SpaceMouse.h kSpaceMousePro, plus one)
 //   expect_value spacemouse_connected (1 when the app opened it), spacemouse_moving (1 while it moves the view),
 //                            spacemouse_echo (1 while a mouse wheel would be dropped as the driver's echo)
 //
@@ -872,11 +874,11 @@ bool Demo::attachVirtualSpaceMouse() {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
     desc.type = SDL_JOYSTICK_TYPE_UNKNOWN; // (what SDL reports for a real one: it is no gamepad)
-    desc.vendor_id = 0x256F; // 3Dconnexion
-    desc.product_id = 0xC635; // SpaceMouse Compact: six axes, two side buttons
+    desc.vendor_id = virtualSpaceMousePro_ ? 0x046D : 0x256F; // 3Dconnexion
+    desc.product_id = virtualSpaceMousePro_ ? 0xC62B : 0xC635; // SpaceMouse Compact: six axes, two side buttons
     desc.naxes = 6;
-    desc.nbuttons = 2;
-    desc.name = "SpaceMouse Compact (UI test)";
+    desc.nbuttons = virtualSpaceMousePro_ ? 32 : 2;
+    desc.name = virtualSpaceMousePro_ ? "SpaceMouse Pro (UI test)" : "SpaceMouse Compact (UI test)";
     virtualSpaceMouse_ = SDL_AttachVirtualJoystick(&desc);
     if (!virtualSpaceMouse_) return false;
     virtualSpaceMouseHandle_ = SDL_OpenJoystick(virtualSpaceMouse_); // (the same device the app opens; refcounted)
@@ -3706,6 +3708,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "controller_buttons") return double(app_.uiPrefs_.controller.buttons.size());
     if (name == "controller_held") return double(app_.controllerHeld_.size());
     if (name == "spacemouse_connected") return app_.spaceMouse_ ? 1.0 : 0.0;
+    if (name == "spacemouse_pro") return app_.spaceMousePro_ ? 1.0 : 0.0;
+    if (name == "spacemouse_lock") return app_.uiPrefs_.spaceMouse.lockRotation ? 1.0 : 0.0;
     if (name == "spacemouse_moving") return app_.spaceMouseMoving() ? 1.0 : 0.0;
     if (name == "spacemouse_echo") { // a mouse's wheel turned now would be taken for the driver's echo
         SDL_Event e{};
@@ -3951,7 +3955,7 @@ enum class StepVerb { None,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, PenDistance, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, TrackpadZoom, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
-    SpacemouseEcho, SpacemouseJitter, PenRest, ViewTrace, Shot,
+    SpacemouseEcho, SpacemouseJitter, SpacemousePro, PenRest, ViewTrace, Shot,
 };
 static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
     static const std::unordered_map<std::string_view, StepVerb> verbs = {
@@ -4124,7 +4128,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pen_press", StepVerb::PenPress},
         {"pen_sample", StepVerb::PenSample},
         {"pen_lift", StepVerb::PenLift},
-        {"spacemouse_echo", StepVerb::SpacemouseEcho}, {"spacemouse_jitter", StepVerb::SpacemouseJitter},
+        {"spacemouse_echo", StepVerb::SpacemouseEcho}, {"spacemouse_jitter", StepVerb::SpacemouseJitter}, {"spacemouse_pro", StepVerb::SpacemousePro},
         {"pen_rest", StepVerb::PenRest}, {"view_trace", StepVerb::ViewTrace},
         {"shot", StepVerb::Shot},
     };
@@ -7945,6 +7949,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                                        Sint16(std::lround(v * 65535.0f - 32768.0f)));
         });
         wait(0.1f);
+        break;
+    }
+    case StepVerb::SpacemousePro: {
+        run([this] { virtualSpaceMousePro_ = true; });
         break;
     }
     case StepVerb::SpacemouseUnplug: {

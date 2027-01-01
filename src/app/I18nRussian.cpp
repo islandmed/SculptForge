@@ -4720,6 +4720,12 @@ constexpr Entry kRussian[] = {
      "Останавливать, когда колпачок перестаёт сообщать"},
     {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
      "Некоторые старые модели никогда не сообщают, что колпачок отпущен, и вид продолжал бы двигаться с последней скоростью. Вкл.: колпачок, который совсем не менялся треть секунды, считается отпущенным. Выкл.: последнее сообщение действует всегда."},
+    {"Rotation lock",
+     "Блокировка вращения"},
+    {"The cap only pans and zooms: twisting, tilting and rolling it do nothing. A SpaceMouse Pro has a key for it.",
+     "Колпачок только сдвигает и масштабирует: повороты и наклоны ничего не делают. У SpaceMouse Pro для этого есть клавиша."},
+    {"Plug it in. 3DxWare can stay on: SculptForge reads the SpaceMouse beside it.",
+     "Подключите устройство. 3DxWare можно не закрывать: SculptForge читает SpaceMouse одновременно с ним."},
     {"Hold during strokes", "Блокировать во время мазков"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

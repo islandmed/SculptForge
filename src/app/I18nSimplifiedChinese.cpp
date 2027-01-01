@@ -3989,6 +3989,12 @@ constexpr Entry kSimplifiedChinese[] = {
     {"The model stays upright: twisting turns it about the world's up axis, tilting looks over or under it, and "
      "rolling the cap does nothing.",
      "模型保持直立：扭转会绕世界的向上轴旋转，倾斜可从上方或下方观看，滚转控制帽则不起作用。"},
+    {"Rotation lock",
+     "旋转锁定"},
+    {"The cap only pans and zooms: twisting, tilting and rolling it do nothing. A SpaceMouse Pro has a key for it.",
+     "控制帽只会平移和缩放：扭转、倾斜和侧倾都没有作用。SpaceMouse Pro 有专用的按键。"},
+    {"Plug it in. 3DxWare can stay on: SculptForge reads the SpaceMouse beside it.",
+     "请接上设备。3DxWare 可以继续运行：SculptForge 会同时读取 SpaceMouse。"},
     {"Hold during strokes", "笔触期间保持"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

@@ -4791,6 +4791,12 @@ constexpr Entry kGerman[] = {
      "Anhalten, wenn die Kappe nichts mehr meldet"},
     {"Some older models never report that the cap was let go, so the view would drift on at the last speed. On: a cap that has not changed at all for a third of a second counts as let go. Off: the last report is trusted for ever.",
      "Manche älteren Modelle melden nie, dass die Kappe losgelassen wurde; die Ansicht würde mit der letzten Geschwindigkeit weiterdriften. Ein: Eine Kappe, die sich eine Drittelsekunde lang gar nicht geändert hat, gilt als losgelassen. Aus: Die letzte Meldung gilt für immer."},
+    {"Rotation lock",
+     "Drehsperre"},
+    {"The cap only pans and zooms: twisting, tilting and rolling it do nothing. A SpaceMouse Pro has a key for it.",
+     "Die Kappe verschiebt und zoomt nur: Drehen, Neigen und Rollen bewirken nichts. Die SpaceMouse Pro hat dafür eine Taste."},
+    {"Plug it in. 3DxWare can stay on: SculptForge reads the SpaceMouse beside it.",
+     "Einfach anschließen. 3DxWare kann weiterlaufen: SculptForge liest die SpaceMouse daneben."},
     {"Hold during strokes", "Während Strichen anhalten"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

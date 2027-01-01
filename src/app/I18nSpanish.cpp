@@ -4387,6 +4387,12 @@ constexpr Entry kSpanish[] = {
      "rolling the cap does nothing.",
      "El modelo se queda derecho: girar lo gira sobre el eje vertical del mundo, inclinar mira por encima o por "
      "debajo, y rodar el capuchón no hace nada."},
+    {"Rotation lock",
+     "Bloqueo de rotación"},
+    {"The cap only pans and zooms: twisting, tilting and rolling it do nothing. A SpaceMouse Pro has a key for it.",
+     "El mando solo desplaza y hace zoom: girarlo, inclinarlo o ladearlo no hace nada. El SpaceMouse Pro tiene una tecla para ello."},
+    {"Plug it in. 3DxWare can stay on: SculptForge reads the SpaceMouse beside it.",
+     "Conéctalo. 3DxWare puede seguir activo: SculptForge lee el SpaceMouse a la vez."},
     {"Hold during strokes", "Retener durante los trazos"},
     {"While you sculpt, paint or mask, the SpaceMouse leaves the view alone and its buttons do nothing, so a hand "
      "resting on the cap never moves the model under the pen. Off: the view turns mid-stroke.",

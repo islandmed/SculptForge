@@ -921,6 +921,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/OsModifiers.cpp
     src/app/Wintab.cpp
     src/app/SpaceMouse.cpp
+    src/app/SpaceMouseRaw.cpp
     src/app/HidProbe.cpp
     src/app/Controller.cpp
     src/app/Touch.cpp

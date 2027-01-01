@@ -1,10 +1,11 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// 3Dconnexion SpaceMouse navigation (#6), experimental: the device is opened
-// through SDL's joystick API, not the 3Dconnexion SDK, so it works where the
-// operating system shows it as a HID joystick (Linux without spacenavd holding
-// it, macOS, Windows without 3DxWare hiding it). The cap's six axes move the
+// 3Dconnexion SpaceMouse navigation (#6), experimental: on Windows the device is
+// read through Raw Input, beside 3DxWare or without it (SpaceMouseRaw.h); on
+// other systems through SDL's joystick API, not the 3Dconnexion SDK, so it works
+// where the operating system shows it as a HID joystick (Linux without spacenavd
+// holding it, macOS). The cap's six axes move the
 // camera every frame about the same pivot the mouse orbits around; the buttons
 // run actions (Frame and Front view by default). The math and the settings are
 // in core/SpaceMouse.h; Preferences > Input > SpaceMouse edits them, and
@@ -12,8 +13,11 @@
 #include "app/App.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
+#include "app/SpaceMouseRaw.h"
 
 #include <IconsLucide.h>
+
+#include <glm/gtc/constants.hpp>
 
 #include <algorithm>
 #include <cfloat>
@@ -48,12 +52,26 @@ constexpr ButtonChoice kButtonChoices[] = {
     {"edit.redo", "Redo"},
 };
 
+// What only a SpaceMouse Pro's keys can also do (they have the room, and four are printed as keyboard keys).
+constexpr ButtonChoice kProChoices[] = {
+    {"ui.quickmenu", "Quick Menu"},
+    {kSmRollView, "Roll view"},
+    {kSmLockRotation, "Rotation lock"},
+    {kSmKeyEscape, "Esc"},
+    {kSmKeyAlt, "Alt"},
+    {kSmKeyShift, "Shift"},
+    {kSmKeyCtrl, "Ctrl"},
+};
+
 // Short enough for three to a row in the narrowest tray.
 const char* const kAxisNames[kSmAxes] = {"Pan X", "Zoom", "Pan Y", "Tilt", "Roll", "Spin"};
 
 } // namespace
 
 void App::spaceMouseScan(bool retry) {
+    // (Windows) One read through Raw Input comes before what SDL lists for the same device through DirectInput.
+    const SDL_JoystickID raw = options_.uiTest.empty() ? rawspacemouse::joystick() : 0;
+    if (spaceMouse_ && raw && spaceMouseId_ != raw) spaceMouseClose();
     if (spaceMouse_) return;
     int count = 0;
     SDL_JoystickID* ids = SDL_GetJoysticks(&count);
@@ -75,6 +93,10 @@ void App::spaceMouseScan(bool retry) {
             skip("not a SpaceMouse");
             continue;
         }
+        if (raw && ids[i] != raw) {
+            skip("read through Raw Input instead");
+            continue;
+        }
         SDL_Joystick* j = SDL_OpenJoystick(ids[i]);
         if (!j) { // 3DxWare's DriverKit extension may hold it just now (it lets go when it quits or is suspended)
             skip((std::string("cannot open: ") + SDL_GetError()).c_str());
@@ -93,6 +115,8 @@ void App::spaceMouseScan(bool retry) {
         spaceMouseId_ = ids[i];
         spaceMouseName_ = name && *name ? name : "SpaceMouse";
         spaceMouseButtonCount_ = std::max(SDL_GetNumJoystickButtons(j), 0);
+        // The Pro's keys are known by the device's own numbers, which only Raw Input keeps (and a UI test's device).
+        spaceMousePro_ = SDL_IsJoystickVirtual(ids[i]) && isSpaceMousePro(vendor, product);
         spaceMouseAxes_ = {};
         spaceMouseWatch_.reset();
         spaceMouseReported_ = false;
@@ -104,6 +128,9 @@ void App::spaceMouseScan(bool retry) {
 
 void App::spaceMouseClose() {
     if (spaceMouse_) SDL_CloseJoystick(spaceMouse_);
+    for (const auto& [button, key] : spaceMouseKeys_) rawspacemouse::key(key.c_str(), false); // unplugged with Ctrl held
+    spaceMouseKeys_.clear();
+    spaceMousePro_ = false;
     spaceMouse_ = nullptr;
     spaceMouseId_ = 0;
     spaceMouseName_.clear();
@@ -142,6 +169,10 @@ void App::spaceMouseEvent(const SDL_Event& e) {
         break;
     case SDL_EVENT_JOYSTICK_BUTTON_UP:
         if (!spaceMouse_ || e.jbutton.which != spaceMouseId_) break;
+        if (const auto held = spaceMouseKeys_.find(e.jbutton.button); held != spaceMouseKeys_.end()) {
+            rawspacemouse::key(held->second.c_str(), false);
+            spaceMouseKeys_.erase(held);
+        }
         controllerPress(controllerSpaceMouseId(e.jbutton.button), false); // (a pie menu held on it: let go)
         break;
     case SDL_EVENT_JOYSTICK_BUTTON_DOWN: {
@@ -153,9 +184,21 @@ void App::spaceMouseEvent(const SDL_Event& e) {
         const std::string id = controllerSpaceMouseId(e.jbutton.button);
         if (!id.empty() && (capturingController() || (s.enabled && !spaceMouseHeld() && !uiPrefs_.controller.actionFor(id).empty())))
             if (controllerPress(id, true)) break;
-        if (!s.enabled || e.jbutton.button >= s.buttons.size() || spaceMouseHeld()) break;
-        const std::string& actionId = s.buttons[e.jbutton.button];
-        if (actionId.empty()) break;
+        if (!s.enabled) break;
+        const int pro = spaceMousePro_ ? spaceMouseProIndex(e.jbutton.button) : -1;
+        if (spaceMousePro_ ? pro < 0 : e.jbutton.button >= s.buttons.size()) break;
+        const std::string actionId = spaceMousePro_ ? s.proButtons[size_t(pro)] : s.buttons[e.jbutton.button];
+        if (actionId.empty() || spaceMouseButtonKey(e.jbutton.button, actionId)) break;
+        if (spaceMouseHeld()) break;
+        if (actionId == kSmLockRotation) {
+            spaceMouseToggleLock();
+            break;
+        }
+        if (actionId == kSmRollView) {
+            camera_.setOrientation(camera_.orientation() * glm::angleAxis(-glm::half_pi<float>(), glm::vec3(0, 0, 1)));
+            orbitStarted_ = false;
+            break;
+        }
         const Action* a = actions_.find(actionId);
         if (a && a->run && (!a->enabled || a->enabled())) a->run();
         break;
@@ -163,6 +206,20 @@ void App::spaceMouseEvent(const SDL_Event& e) {
     default:
         break; // axis motion is read once a frame (updateSpaceMouse); the event only wakes the loop
     }
+}
+
+// Esc, Alt, Shift and Ctrl on the SpaceMouse are the keyboard's, for as long as they are held, during a stroke too: with
+// a pen in the other hand that is Shift to smooth and Alt to carve without reaching for the keyboard.
+bool App::spaceMouseButtonKey(int button, const std::string& id) {
+    if (id != kSmKeyEscape && id != kSmKeyAlt && id != kSmKeyShift && id != kSmKeyCtrl) return false;
+    if (rawspacemouse::key(id.c_str(), true)) spaceMouseKeys_[button] = id;
+    return true;
+}
+
+void App::spaceMouseToggleLock() {
+    bool& lock = uiPrefs_.spaceMouse.lockRotation;
+    lock = !lock;
+    status_ = lock ? "SpaceMouse: rotation locked, the cap pans and zooms" : "SpaceMouse: rotation unlocked";
 }
 
 void App::updateSpaceMouse(float dt) {
@@ -315,7 +372,9 @@ void App::drawSpaceMouseSection() {
         ImGui::TextUnformatted(tr(ICON_LC_JOYSTICK "  No SpaceMouse found"));
         ImGui::PushStyleColor(ImGuiCol_Text, col(ui::color::textDim));
         ImGui::PushTextWrapPos(0.0f);
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(_WIN32)
+        ImGui::TextUnformatted(tr("Plug it in. 3DxWare can stay on: SculptForge reads the SpaceMouse beside it."));
+#elif defined(__APPLE__)
         ImGui::TextUnformatted(tr("Plug it in. If 3DxWare is installed it may keep the device to itself: see the "
                                "Navigation page of the guide."));
 #else
@@ -332,7 +391,7 @@ void App::drawSpaceMouseSection() {
         if (spaceMouse_)
             ImGui::TextUnformatted(tr("Push the cap: if the bars below stay still, another program (3DxWare, spacenavd) "
                                    "holds the SpaceMouse. See the Navigation page of the guide."));
-#if defined(_WIN32) || defined(__APPLE__)
+#if defined(__APPLE__)
         // The one thing to do, said plainly (#110: the driver's helper cannot be stopped for good, other programs need it).
         if (spaceMouse_)
             ImGui::TextUnformatted(tr("Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's "
@@ -352,6 +411,7 @@ void App::drawSpaceMouseSection() {
                             std::to_string(SDL_MICRO_VERSION) + "\nSpaceMouse: " +
                             (spaceMouse_ ? spaceMouseName_ + (spaceMouseReported_ ? " (moving)" : " (opened, no motion yet: a driver may hold it)")
                                          : std::string("none")) +
+                            "\nRaw Input: " + (rawspacemouse::joystick() ? "on, " + std::to_string(rawspacemouse::reports()) + " reports" : std::string("off")) +
                             "\nJoysticks seen:";
             for (const std::string& d : joysticksSeen_) r += "\n- " + d;
             if (joysticksSeen_.empty()) r += " none";
@@ -380,6 +440,10 @@ void App::drawSpaceMouseSection() {
     ui::HelpText("Dead zone", nullptr,
                  "How far the cap must move before the view does, so a hand resting on it or a slightly off-centre cap "
                  "doesn't drift the view.",
+                 path);
+    ui::Checkbox("Rotation lock##spacemouse.lock_rotation", &s.lockRotation);
+    ui::HelpText("Rotation lock", nullptr,
+                 "The cap only pans and zooms: twisting, tilting and rolling it do nothing. A SpaceMouse Pro has a key for it.",
                  path);
     ui::Checkbox("Lock rotation to turntable##spacemouse.turntable", &s.turntable);
     ui::HelpText("Lock rotation to turntable", nullptr,
@@ -438,25 +502,28 @@ void App::drawSpaceMouseSection() {
     }
 
     // Buttons: as many rows as the device has (at least the two side buttons), up to kSpaceMouseButtonSlots.
-    const int rows = std::clamp(spaceMouseButtonCount_, 2, kSpaceMouseButtonSlots);
+    // A SpaceMouse Pro's fifteen keys instead, by what is printed on them.
+    std::vector<ButtonChoice> choices(std::begin(kButtonChoices), std::end(kButtonChoices));
+    if (spaceMousePro_) choices.insert(choices.end(), std::begin(kProChoices), std::end(kProChoices));
+    const int rows = spaceMousePro_ ? kSpaceMouseProButtons : std::clamp(spaceMouseButtonCount_, 2, kSpaceMouseButtonSlots);
     for (int b = 0; b < rows; ++b) {
-        std::string& id = s.buttons[size_t(b)];
+        std::string& id = spaceMousePro_ ? s.proButtons[size_t(b)] : s.buttons[size_t(b)];
         const char* shown = id.empty() ? "Nothing" : id.c_str();
-        for (const ButtonChoice& c : kButtonChoices)
+        for (const ButtonChoice& c : choices)
             if (id == c.id) shown = c.label;
-        const std::string label = b == 0 ? "Left button" : b == 1 ? "Right button" : "Button " + std::to_string(b + 1);
+        const std::string label = spaceMousePro_ ? std::string(kSpaceMousePro[size_t(b)].label) : b == 0 ? "Left button" : b == 1 ? "Right button" : "Button " + std::to_string(b + 1);
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(label.c_str());
         ImGui::SameLine(width * 0.42f);
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::BeginCombo(("##spacemouse.button" + std::to_string(b)).c_str(), shown)) {
-            for (const ButtonChoice& c : kButtonChoices)
+            for (const ButtonChoice& c : choices)
                 if (ImGui::Selectable((std::string(c.label) + "##spacemouse.button" + std::to_string(b)).c_str(), id == c.id))
                     id = c.id;
             ImGui::EndCombo();
         }
         ui::HelpText(label.c_str(), nullptr,
-                     b < 2 ? "What this side button of the SpaceMouse does (the two side buttons: Frame and Front view)."
+                     b < 2 && !spaceMousePro_ ? "What this side button of the SpaceMouse does (the two side buttons: Frame and Front view)."
                            : "What this button of the SpaceMouse does.",
                      path);
     }

@@ -37,12 +37,35 @@ constexpr float kSpaceMouseRetrySeconds = 3.0f;
 
 constexpr int kSpaceMouseButtonSlots = 8; // buttons whose action Preferences lists (an Enterprise has 31)
 
+// The SpaceMouse Pro's fifteen keys by what is printed on them. The device numbers its buttons with gaps (bit 1 is Fit,
+// bit 12 is key 1); where the raw reports are read (Windows, app/SpaceMouseRaw.h) each key is known for certain.
+// `action`: an action id, or one of the kSm... below, which are not actions of the app.
+struct SpaceMouseProButton {
+    int bit;
+    const char* label;
+    const char* action; // the default
+};
+constexpr const char* kSmKeyEscape = "key.escape"; // these four are the keyboard's keys, held as long as the button is
+constexpr const char* kSmKeyAlt = "key.alt";
+constexpr const char* kSmKeyShift = "key.shift";
+constexpr const char* kSmKeyCtrl = "key.ctrl";
+constexpr const char* kSmLockRotation = "spacemouse.lock_rotation"; // turns SpaceMouseSettings::lockRotation on and off
+constexpr const char* kSmRollView = "spacemouse.roll_view";         // a quarter turn clockwise on screen
+constexpr int kSpaceMouseProButtons = 15;
+extern const std::array<SpaceMouseProButton, kSpaceMouseProButtons> kSpaceMousePro;
+// The index in kSpaceMousePro of the button the device numbers `bit`, -1 for none.
+int spaceMouseProIndex(int bit);
+// True for a model with the Pro's keys: the Pro, the Pro Wireless, and the Universal Receiver one may be paired with (a
+// smaller SpaceMouse behind it has the first two keys only).
+bool isSpaceMousePro(uint16_t vendor, uint16_t product);
+
 struct SpaceMouseSettings {
     bool enabled = true;
     float speed = 1.0f;     // 0.1 .. 4
     float deadZone = 0.08f; // fraction of the full deflection ignored around the rest position (0 .. 0.5)
     std::array<bool, kSmAxes> invert{};
     bool turntable = false; // lock rotation to a turntable: no roll, the world's up stays up
+    bool lockRotation = false; // the cap only pans and zooms (the Pro's rotation lock key)
     bool dominant = false;  // only the axis pushed furthest moves the view (no accidental diagonal moves)
     // While a pen or mouse stroke runs the view holds still and the buttons do nothing, so a hand on the cap (or a
     // noisy cap) never moves the model under the pen (phoenix, Discord 11-05). Off: the view turns mid-stroke.
@@ -53,6 +76,9 @@ struct SpaceMouseSettings {
     bool releaseTimeout = true;
     // The action each button runs ("" = nothing): the two side buttons default to Frame and Front view.
     std::array<std::string, kSpaceMouseButtonSlots> buttons{"view.frame", "view.front"};
+    // The same for a SpaceMouse Pro's keys, in the order of kSpaceMousePro.
+    std::array<std::string, kSpaceMouseProButtons> proButtons = defaultProButtons();
+    static std::array<std::string, kSpaceMouseProButtons> defaultProButtons();
 };
 
 Json toJson(const SpaceMouseSettings& s);
@@ -112,6 +138,23 @@ private:
     float still_ = 0.0f;
     std::array<bool, kSmAxes> gone_{}; // axes taken as let go: zero until that very axis changes
 };
+
+// The state of the cap and the buttons from a device's raw input reports, as Windows Raw Input hands them over: the
+// report id first, then the payload, padded to the device's longest report. Two layouts exist: slide (id 1) and turn
+// (id 2) apart, or, in newer models, all six in report 1. Never reads past `len`.
+class SpaceMouseReports {
+public:
+    bool feed(const uint8_t* data, size_t len); // true when it was a report of the cap or the buttons
+    std::array<float, kSmAxes> axes() const;    // -1 .. 1
+    uint32_t buttons() const { return buttons_; }
+    void release() { raw_ = {}, buttons_ = 0; } // as if everything were let go
+
+private:
+    std::array<int, kSmAxes> raw_{};
+    uint32_t buttons_ = 0;
+    bool turnsApart_ = false; // report 2 has been seen: what follows the slide in report 1 is padding
+};
+constexpr float kSpaceMouseFullScale = 350.0f; // what the cap reports at its stop
 
 // An axis value (-1 .. 1) after the dead zone: 0 inside it, rescaled so the rest of the travel still reaches 1.
 float spaceMouseDeadZone(float value, float deadZone);

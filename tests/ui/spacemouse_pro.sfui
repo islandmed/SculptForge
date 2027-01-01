@@ -1,0 +1,50 @@
+# A SpaceMouse Pro: its fifteen keys by what is printed on them (the device numbers them with gaps: Fit is bit 1, the
+# rotation lock bit 26; spacemouse_button counts from 1), listed in Preferences > Input, and the rotation lock.
+run ui_look look=classic layout=classic        # Preferences are opened from the classic palette bar
+run new_sphere subdivisions=4
+spacemouse_pro
+spacemouse_button 2
+remember camera_distance framed
+zoom 3
+expect_value camera_distance < $framed
+spacemouse_button 2
+expect_value spacemouse_connected == 1
+expect_value spacemouse_pro == 1
+expect_value camera_distance >= $framed-0.001
+expect_value camera_distance <= $framed+0.001
+# F, R and T: front, right, top.
+camera 30 20
+spacemouse_button 6
+expect_value camera_aligned == 1
+expect_value camera_yaw == 0
+spacemouse_button 5
+expect_value camera_yaw != 0
+expect_value camera_aligned == 1
+# A number the Pro has no key for does nothing.
+camera 30 20
+spacemouse_button 4
+expect_value camera_aligned == 0
+# Roll view: a quarter turn on screen.
+camera 0 0
+spacemouse_button 9
+expect_value camera_roll != 0
+# Rotation lock: the cap still pans, but doesn't turn the view.
+camera 0 0
+spacemouse_button 27
+expect_status "rotation locked"
+expect_value spacemouse_lock == 1
+remember camera_pan p0
+spacemouse 0.8 0 0 0 0 0.8 0.3
+expect_value camera_yaw == 0
+expect_value camera_pan != $p0
+spacemouse_button 27
+expect_value spacemouse_lock == 0
+spacemouse 0 0 0 0 0 0.8 0.3
+expect_value camera_yaw != 0
+click "Preferences##palette.preferences"
+click "Input##preferences.input"
+expect_text "SpaceMouse Pro (UI test)"
+expect_text "Fit"
+expect_text "Rotation lock"
+shot spacemouse_pro_prefs
+key escape

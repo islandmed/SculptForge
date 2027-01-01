@@ -59,6 +59,7 @@
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 #include "app/MacAppMenu.h"
+#include "app/SpaceMouseRaw.h"
 #include "app/UiServe.h"
 #include "app/UserData.h"
 
@@ -244,8 +245,10 @@ bool App::init(const AppOptions& options) {
     timer.step("SDL video, splash");
     // Joysticks for a 3Dconnexion SpaceMouse (SpaceMouse.cpp). Not fatal: the app works without them.
     if (!headless || !options.uiTest.empty()) {
-        if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) spaceMouseScan();
-        else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
+        if (SDL_InitSubSystem(SDL_INIT_JOYSTICK)) {
+            if (options.uiTest.empty()) rawspacemouse::start(); // (Windows; a UI test takes only its own virtual one)
+            spaceMouseScan();
+        } else SDL_Log("SDL joystick init failed (no SpaceMouse): %s", SDL_GetError());
         timer.step("joystick, SpaceMouse");
         // Game controllers for their buttons (Controller.cpp); also not fatal.
         if (SDL_InitSubSystem(SDL_INIT_GAMEPAD)) controllerScan();
@@ -535,6 +538,7 @@ void App::shutdown() {
     if (blenderInitialised_) writeBridgeHeartbeat(blenderExchangeRoot(), true); // the add-on starts a new one
 
     spaceMouseClose();
+    rawspacemouse::stop();
     controllerCloseAll();
     shutdownHardwareProfile(); // its timer queries need the GL context
     waitLastFrame();

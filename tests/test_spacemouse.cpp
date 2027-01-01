@@ -359,3 +359,52 @@ TEST(spacemouse_split_report_ids) {
     r.watch.reset();
     CHECK(!r.watch.latched() && r.watch.peek(a, true) == a);
 }
+
+// The SpaceMouse Pro's raw reports as Windows Raw Input hands them over, and its keys.
+TEST(spacemouse_raw_reports) {
+    SpaceMouseReports r;
+    const uint8_t slide[] = {1, 0x5e, 0x01, 0x51, 0xff, 0x00, 0x00}; // 350, -175, 0
+    const uint8_t turn[] = {2, 0x00, 0x00, 0xa2, 0xfe, 0xaf, 0x00};  // 0, -350, 175
+    CHECK(r.feed(slide, sizeof slide));
+    CHECK(near(r.axes()[kSmTx], 1.0f) && near(r.axes()[kSmTy], -0.5f) && near(r.axes()[kSmTz], 0.0f));
+    CHECK(r.feed(turn, sizeof turn));
+    CHECK(near(r.axes()[kSmTx], 1.0f)); // the slide stays while the turn arrives
+    CHECK(near(r.axes()[kSmRy], -1.0f) && near(r.axes()[kSmRz], 0.5f));
+    // A slide padded to the length of a longer report of the same device doesn't zero the turn.
+    const uint8_t padded[13] = {1, 0x5e, 0x01};
+    CHECK(r.feed(padded, sizeof padded));
+    CHECK(near(r.axes()[kSmRy], -1.0f));
+    // All six in report 1 (newer models).
+    SpaceMouseReports all;
+    const uint8_t six[13] = {1, 0, 0, 0, 0, 0x5e, 0x01, 0xaf, 0x00, 0, 0, 0xa2, 0xfe};
+    CHECK(all.feed(six, sizeof six));
+    CHECK(near(all.axes()[kSmTz], 1.0f) && near(all.axes()[kSmRx], 0.5f) && near(all.axes()[kSmRz], -1.0f));
+    // Buttons: Fit (bit 1) and the rotation lock (bit 26).
+    const uint8_t keys[] = {3, 0x02, 0x00, 0x00, 0x04};
+    CHECK(r.feed(keys, sizeof keys));
+    CHECK(r.buttons() == ((1u << 1) | (1u << 26)));
+    // Short, empty and unknown reports change nothing.
+    const uint8_t battery[] = {0x17, 0x64};
+    CHECK(!r.feed(battery, sizeof battery) && !r.feed(slide, 4) && !r.feed(nullptr, 7) && !r.feed(slide, 0));
+    CHECK(r.buttons() != 0);
+    r.release();
+    CHECK(r.buttons() == 0 && r.axes() == (std::array<float, kSmAxes>{}));
+}
+
+TEST(spacemouse_pro_keys_and_rotation_lock) {
+    CHECK(isSpaceMousePro(0x046D, 0xC62B) && isSpaceMousePro(0x256F, 0xC632) && !isSpaceMousePro(0x256F, 0xC635));
+    CHECK(kSpaceMousePro[size_t(spaceMouseProIndex(1))].action == std::string("view.frame"));
+    CHECK(spaceMouseProIndex(26) == kSpaceMouseProButtons - 1 && spaceMouseProIndex(3) == -1);
+    SpaceMouseSettings s;
+    s.lockRotation = true;
+    s.dominant = true;
+    const SpaceMouseMotion m = spaceMouseMotion(axes(0.5f, 0, 0, 1, 1, 1), 0.01f, s);
+    CHECK(m.panX > 0.0f && m.tip == 0.0f && m.spin == 0.0f && m.roll == 0.0f);
+    s.proButtons[6] = "edit.undo";
+    SpaceMouseSettings back;
+    fromJson(toJson(s), back);
+    CHECK(back.lockRotation && back.proButtons == s.proButtons);
+    SpaceMouseSettings old; // a file from before: the defaults
+    fromJson(Json::object(), old);
+    CHECK(!old.lockRotation && old.proButtons == SpaceMouseSettings::defaultProButtons());
+}
