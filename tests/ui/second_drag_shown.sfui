@@ -330,6 +330,7 @@ wait 0.3
 expect_value mesh_state_hash == $none
 click "KelvinGrab##brush.kelvingrab"
 brush_size 90
+env SF_CARD_FREE_MB 4000
 env SF_CARD_ALL_MB 250
 wait 1.5
 wait_value card_room_wanted == 0 30
