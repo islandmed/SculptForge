@@ -39,6 +39,11 @@ namespace {
 
 double msSince(Uint64 t0) { return double(SDL_GetTicksNS() - t0) * 1e-6; }
 bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; } // as App.cpp
+// (Tests, SF_PICTURE_TWINS=held: the list made aside counts as not done yet.)
+bool twinsHeld() {
+    const char* v = std::getenv("SF_PICTURE_TWINS");
+    return v && std::strcmp(v, "held") == 0;
+}
 
 } // namespace
 
@@ -304,7 +309,7 @@ void App::screenFirstGround() {
     // Not one with marks still waiting for the renderer: a change under the pen couldn't be told from them. That stroke is done again instead.
     const bool quiet = pictureStrokes_.empty() && !(solver_ && solver_->busy()) && !doc_.mesh.dirty() && doc_.mesh.changeStamp != 0;
     if (picture_->copy && quiet) { // (the list from aside: 5 ms for it at most; without it the stroke is done again with it at the lay)
-        if (pictureTwinsAhead_.making.valid() && pictureTwinsAhead_.making.wait_for(std::chrono::milliseconds(5)) == std::future_status::ready) screenFirstTwinsTaken();
+        if (pictureTwinsAhead_.making.valid() && !twinsHeld() && pictureTwinsAhead_.making.wait_for(std::chrono::milliseconds(5)) == std::future_status::ready) screenFirstTwinsTaken();
         if (pictureTwins_ && pictureTwins_->fits(doc_.mesh, *picture_->copy)) picture_->press.twins = pictureTwins_, ++pictureTwinPresses_;
     }
     // Covered faces of another shell are out of the dabs' planes here and of their moves at the lay (ScreenSculptCover.h).
@@ -626,7 +631,7 @@ void App::screenFirstTwins() {
     // (While strokes are laid the mesh, and the list, are the solver thread's.)
     if (!pictureStrokes_.empty() || (solver_ && solver_->busy())) return;
     if (a.making.valid()) {
-        if (a.making.wait_for(std::chrono::seconds(0)) == std::future_status::ready) screenFirstTwinsTaken();
+        if (!twinsHeld() && a.making.wait_for(std::chrono::seconds(0)) == std::future_status::ready) screenFirstTwinsTaken();
         else redrawIn(0.05);
         return;
     }
@@ -681,7 +686,13 @@ void App::screenFirstTwins() {
 }
 
 void App::screenFirstTwinsTaken() {
-    pictureTwins_ = pictureTwinsAhead_.making.get();
+    std::shared_ptr<const ScreenSculpt::Twins> made = pictureTwinsAhead_.making.get();
+    // Of a model that is gone by now, while a lay has made this one's: that one stays.
+    if (const std::optional<SymCopy> copy = picture_ ? picture_->copy : screenFirstCopy(); copy && pictureTwins_ && pictureTwins_->fits(doc_.mesh, *copy) && !(made && made->fits(doc_.mesh, *copy))) {
+        SDL_Log("picture stroke: twins made at rest for a model that is gone, the ones there kept");
+        return;
+    }
+    pictureTwins_ = std::move(made);
     pictureTwinsAt_ = pictureTwinsAhead_.change;
     pictureTwinsAtSteps_.clear(), pictureTwinsRevision_ = doc_.undo.revision();
     if (pictureTwinsAt_ == doc_.mesh.changeStamp) pictureTwinsAtSteps_.push_back(doc_.undo.topSeq());
