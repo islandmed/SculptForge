@@ -1,5 +1,6 @@
 # cold (the number of points that counts as heavy is read once per process)
 # What a mask holds is read at rest: changed since, the very next press goes by the new one. (To the bit, and for every way: screen_sculpt_weights_read_before...)
+# (The brush is wide enough for a 2880x1800 window too: 60 px had 16 points under it there, the counts below ask for more than 20.)
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=5
 wait 0.2
@@ -9,7 +10,7 @@ key x
 wait_value symmetry_x == 0 5
 wait_idle
 interactive_strokes picture
-brush_size 60
+brush_size 120
 click "Standard##brush.standard"
 wait 0.3
 expect_value picture_strokes == 1
