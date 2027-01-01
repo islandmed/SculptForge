@@ -38,7 +38,7 @@
   - nightly.yml (the free-runner nightly jobs) runs on anything but its schedule (main only) and a dispatch, reads a
     secret, can write, has a job without timeout-minutes or over 60, saves a cache from a run not on main, or has shell
     tracing; ci-status.yml doesn't record its runs (results come through the ci-status branch, never a poll); ci.yml's
-    build job has no timeout-minutes or one over 60.
+    build job has no timeout-minutes or one over 60 (its Linux and ARM64 parts: 15 more, LINUX_MORE_MINUTES).
   - ci.yml's T0 reuse (tools/ci/t0_reuse.py: the stage's Linux x86_64 shards stand on a green full T0 of the identical tree): the
     step runs only on a full workflow_dispatch (never a push or pull request), can't be continue-on-error (a failed lookup fails the
     job, never skips tests), and the build matrix is the one the changes job filtered (fromJSON of its `matrix` output) with
@@ -279,6 +279,10 @@ def check_signing(pk):
 JOB_CAP_MINUTES = 60  # free standard runners: a hung job stops here instead of after GitHub's 6 hours (45 until 12-01: the slowest test shard reached 46.5 min; retros row)
 
 
+LINUX_MORE_MINUTES = 15  # ci.yml's Linux and ARM64 parts, by this one expression only: a net for a slow machine (12-30: 74.7 of 75 minutes, two runs in a row)
+LINUX_CAP = re.compile(r"^    timeout-minutes: \$\{\{ startsWith\(matrix\.key, 'linux'\) && (\d+) \|\| (\d+) \}\}$")
+
+
 REMEASURE_CAP_MINUTES = 15  # the budget remeasure's own step (tools/test/run.py --remeasure), on top of JOB_CAP_MINUTES
 
 
@@ -321,13 +325,17 @@ def check_remeasure(lines):
 
 
 def job_cap(lines):
-    """A job's timeout-minutes: set, a plain number, at most JOB_CAP_MINUTES, plus the remeasure step's own minutes."""
+    """A job's timeout-minutes: set, a plain number, at most JOB_CAP_MINUTES, plus the remeasure step's own minutes.
+    A job whose matrix has Linux parts may give those LINUX_MORE_MINUTES more (LINUX_CAP)."""
     steps = remeasure_steps(lines)
     cap = JOB_CAP_MINUTES + (min(step_minutes(steps[0][0]), REMEASURE_CAP_MINUTES) if len(steps) == 1 else 0)
     got = [re.match(r"^    timeout-minutes:\s*(\S+)", l) for l in lines]
     got = [m.group(1) for m in got if m]
     if not got:
         return [f"no timeout-minutes (at most {cap})"]
+    two = [m for m in map(LINUX_CAP.match, lines) if m]
+    if len(two) == 1 and int(two[0][1]) <= cap + LINUX_MORE_MINUTES and int(two[0][2]) <= cap:
+        return []
     if not got[0].isdigit() or int(got[0]) > cap:
         return [f"timeout-minutes {got[0]} (at most {cap})"]
     return []
@@ -2308,6 +2316,9 @@ def self_test():
         "ci remeasure step": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE}, 0),
         "ci remeasure none": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.split("      - name: Test budget")[0].replace("timeout-minutes: 75", "timeout-minutes: 60")}, 1),
         "ci remeasure cap still 60 + its minutes": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("timeout-minutes: 75", "timeout-minutes: 76")}, 1),
+        **{f"ci remeasure Linux {a}, others {b}": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace(
+            "timeout-minutes: 75", "timeout-minutes: ${{ startsWith(matrix.key, 'linux') && %d || %d }}" % (a, b))}, rc) for a, b, rc in ((90, 75, 0), (91, 75, 1), (90, 76, 1))},
+        "ci remeasure another expression": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("timeout-minutes: 75", "timeout-minutes: ${{ matrix.minutes }}")}, 1),
         "ci remeasure uncapped step": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("        timeout-minutes: 15\n", "").replace("timeout-minutes: 75", "timeout-minutes: 60")}, 1),
         "ci remeasure long step": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace("timeout-minutes: 15", "timeout-minutes: 30")}, 1),
         "ci remeasure no time limit": ({"release.yml": GOOD, "ci.yml": CI_REMEASURE.replace(" --time-limit 840", "")}, 1),

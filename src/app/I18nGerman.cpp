@@ -10141,6 +10141,14 @@ constexpr Entry kGerman[] = {
      "Unmaskierte Mitte"},
     {"Where the pivot sits by itself: Unmasked centre (the centre of what moves, the default), Centre of mass (where the surface balances), Masked centre (the middle of the masked zone), Mask border centre (the middle of the ring where masked meets free). Alt+drag or Alt+click still places it by hand; Reset puts it back.",
      "Wo der Drehpunkt automatisch liegt: Unmaskierte Mitte (die Mitte dessen, was sich bewegt, Standard), Schwerpunkt (wo die Oberfläche im Gleichgewicht liegt), Maskierte Mitte (die Mitte des maskierten Bereichs), Maskenrand-Mitte (die Mitte des Rings, an dem maskierter und freier Bereich aufeinandertreffen). Alt+Ziehen oder Alt+Klick platziert ihn weiterhin manuell; Zurücksetzen setzt ihn wieder zurück."},
+    {"SculptForge can't open this kind of file.",
+     "SculptForge kann diese Art von Datei nicht öffnen."},
+    {"This file is empty.",
+     "Diese Datei ist leer."},
+    {"This file couldn't be read. If it is in the cloud, download it to this device first.",
+     "Diese Datei konnte nicht gelesen werden. Liegt sie in der Cloud, lade sie zuerst auf dieses Gerät herunter."},
+    {"This is the file as it was picked. The version you saved in SculptForge is still under File > Open Recent.",
+     "Das ist die Datei, wie du sie ausgewählt hast. Die Version, die du in SculptForge gesichert hast, findest du weiterhin unter Datei > Zuletzt geöffnet."},
 };
 
 } // namespace

@@ -73,6 +73,7 @@ PROGRAMS = {
     "picture's surface, start": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kPointSH+kNormalSH+kStartFS")]),
     "picture's surface, dabs": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kDabSH+kHeldSH+kDabFS")]),
     "picture's surface": ("PictureSurface.cpp", [("vert", "kPointSH+kDabSH+kHeldSH+kShownSH+kDrawVS"), ("frag", "kPointSH+kNormalSH+kDabSH+kHeldSH+kShownSH+kValuesSH+kPictureShadeSH+kDrawFS")]),
+    "picture's surface, something masked": ("PictureSurface.cpp", [("vert", "kPointSH+kDabSH+kHeldSH+kShownSH+kDrawVS"), ("frag", "kPointSH+kNormalSH+kDabSH+kHeldSH+kShownSH+kValuesSH+kPictureShadeSH+kDrawFS")], ["PULLED"]),
     "picture's surface, onto the view": ("PictureSurface.cpp", [("vert", "kFullVS"), ("frag", "kCopyFS")]),
 }
 # shaders outside src/render that are desktop-only today (the Android build leaves them out), so not checked
@@ -314,7 +315,7 @@ def main():
                     errors.append(f"src/render/{fname}: shader {name} is not listed in tools/dev/check_gles_shaders.py PROGRAMS")
     shared = {"kCardSteps": card_steps(), "kCardStepsFS": card_steps("frag"), "kCardPlace": constants(ROOT / "src/render/CardShader.cpp")["kPlaceSH"], "kVersion": "#version 330 core\n"}
     jobs = []  # (name, [(stage, ES source, desktop source)])
-    for name, (fname, parts) in PROGRAMS.items():
+    for name, (fname, parts, *more) in PROGRAMS.items():
         stages = []
         for stage, expr in parts:
             try:
@@ -322,7 +323,7 @@ def main():
             except KeyError as e:
                 errors.append(f"{name}: no constant {e} in src/render/{fname}")
                 break
-            stages.append((stage, es_source(body, []), desktop_source(body, [])))
+            stages.append((stage, es_source(body, more[0] if more else []), desktop_source(body, more[0] if more else [])))
         else:
             jobs.append((name, stages))
     renderer = files["Renderer.cpp"]

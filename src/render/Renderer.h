@@ -1108,6 +1108,7 @@ private:
     void aheadOfStroke(const MeshSlot& s, int features, const RenderSettings& settings, const std::function<void(const MeshProgram*)>& use);
     void aheadOfPicture(const RenderSettings& settings);
     void aheadOfCard(const RenderSettings& settings);
+    void aheadOfMask(bool opens, const RenderSettings& settings, const PictureSurface::Look& look);
     static bool makeAheadTarget(AheadTarget& t, int target);
     static void dropAheadTarget(AheadTarget& t);
     std::set<int> aheadDone_;

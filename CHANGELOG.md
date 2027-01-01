@@ -6,6 +6,19 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.28] - 2026-12-31
+
+Android only (Google Play and the members' download). On Windows, macOS, Linux and iPad the newest version is 0.16.27.
+
+### Changed
+- **Android icon:** the app shows the SculptForge lion head, with a one-colour version for phones that tint their icons.
+
+### Fixed
+- Android: picking a project from the system's file list a second time no longer replaces what you saved in it since. Your
+  saved version stays under **File > Open Recent**, the picked file opens beside it, and a line says so.
+- Android: a model picked from **Recent** or **Downloads** in the system's file list opens. It was taken for a project
+  before. A file of a kind SculptForge doesn't open, an empty one or one that can't be read now says that.
+
 ## [0.16.27] - 2026-12-28
 
 ### Fixed

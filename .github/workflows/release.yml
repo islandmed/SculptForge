@@ -41,7 +41,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*', '!v*-signtest*'] # (v0.0.0-signtest.N: the tag the mac_sign_test dispatch runs on, never a release; see locate)
+    tags: ['v*', '!v*-signtest*', '!v0.16.28'] # (v0.0.0-signtest.N: the tag the mac_sign_test dispatch runs on, never a release; see locate; v0.16.28: Android only, android.yml + play.yml)
   workflow_dispatch:
     inputs:
       tag:

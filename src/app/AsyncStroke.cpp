@@ -389,7 +389,13 @@ void App::runDrainQueue() {
         }
         if (name == kHeldPress) replayHeldPointer();
         else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
-        else runCommand(name, args);
+        else {
+            Args now = args;
+            const bool orInvert = now.erase(kOrInvert) > 0, masks = (name == "mask_rect" || name == "mask_lasso") && somethingMasked();
+            runCommand(name, now);
+            if (orInvert && !lastCommandOk_ && doc_.mesh.hasHidden()) runCommand("invert_visibility");
+            noteMaskCleared(masks);
+        }
     }
     // Not from inside the loop: a stroke drawn after that Save is further down the list, and would be lost with the app or land on
     // the next document. askUnsaved asks again when there is one.
@@ -453,7 +459,7 @@ bool App::settleStrokes() {
 
 App::HeldPointer App::heldNow(HeldPointer::Kind kind, float x, float y, float dx, float dy, Uint8 button, bool fromPen) const {
     return {kind,      x,           y,          dx,            dy,         button,    fromPen,   pointerEventNs_ ? pointerEventNs_ : SDL_GetTicksNS(),
-            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_,
+            SDL_GetModState(), penButtons_, penEraser_, lastInputPen_, wintabPen_, penTiltX_, penTiltY_, penTracker_, navHoldMove_, spaceHeld_, altBeforeCtrl_,
             {camera_, canvasRect(), radiusPx_, worldRadius_, worldSyncedPx_, worldSize_, strength_, smoothStrength_, focalShift_, symmetry_}};
 }
 
@@ -495,6 +501,9 @@ void App::applyHeld(const HeldPointer& h) {
     penTiltX_ = h.tiltX;
     penTiltY_ = h.tiltY;
     penTracker_ = h.pen;
+    navHoldMove_ = h.navHold;
+    spaceHeld_ = h.space;
+    altBeforeCtrl_ = h.altFirst;
 }
 
 void App::applyDrawn(const HeldPointer::Drawn& d) {
@@ -507,6 +516,22 @@ void App::applyDrawn(const HeldPointer::Drawn& d) {
     smoothStrength_ = d.smoothStrength;
     focalShift_ = d.focal;
     symmetry_ = d.symmetry;
+}
+
+App::HeldPointer App::pressNow(float x, float y, Uint8 button) {
+    syncBrushSettings(); // (a brush picked since the last frame: with its own size)
+    HeldPointer down = heldNow(HeldPointer::Down, x, y, 0.0f, 0.0f, button);
+    down.brush = std::make_shared<const PressBrush>(brushNow());
+    down.tool = std::make_shared<const PressTool>(toolNow());
+    if (gizmoActive()) down.handle = gizmoHandleAt(x, y);
+    return down;
+}
+
+void App::holdPress(HeldPointer down) {
+    down.entry = !holdingPointer_ || drainQueue_.empty() || drainQueue_.back().first != kHeldPress; // (a cut or an undo came after the press before it)
+    if (down.entry) drainQueue_.emplace_back(kHeldPress, Args{});
+    holdingPointer_ = true;
+    heldPointer_.push_back(std::move(down));
 }
 
 void App::replayHeldPointer() {
@@ -1115,7 +1140,7 @@ bool App::behindPress(const HeldPointer& h) {
     if (!behind_.shown && !(liveMove_.active && liveMove_.steps && !liveMove_.shares && liveMove_.run.kind == &elasticGrabCard())) return false;
     const uint32_t pen = h.penButtons & ~1u;
     if (h.button != SDL_BUTTON_LEFT || h.handle || (h.keys & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) || pen || h.penEraser) return false;
-    if (touchOrbitPress_ || spaceHeld_ || navMoveForPress(SDL_BUTTON_LEFT) >= 0 || uiPrefs_.alongNormal == 1) return false;
+    if (touchOrbitPress_ || h.space || h.navHold >= 0 || uiPrefs_.alongNormal == 1) return false;
     if (!h.brush || h.brush->brush != BrushType::KelvinGrab || h.brush->paint || h.brush->mask || h.brush->faceGroup || !brushIs(*h.brush) || activeRecipe()) return false;
     if (!h.tool || !elasticTool_ || !h.tool->same(*elasticTool_) || tubeActive() || forgesphereActive()) return false;
     if (frontFacesOnly_ || uiPrefs_.connectedOnly || uiPrefs_.surfaceDistance) return false; // (as liveElasticBegin)

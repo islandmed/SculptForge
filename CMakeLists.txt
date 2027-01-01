@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.27 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.28 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -660,7 +660,7 @@ endif()
 # App code the tests also run (layout, looks, translations, Library, brush previews, camera, clusters): one static
 # library both link, so an edit to one of these files compiles once, not once per program.
 if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
-  add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/UiLayout.cpp src/app/Benches.cpp
+  add_library(sculptforge_appshared STATIC src/app/AssetLibrary.cpp src/app/BrushPreview.cpp src/app/OpenUrl.cpp src/app/PickedFile.cpp src/app/UiLayout.cpp src/app/Benches.cpp
     src/app/ShellGeometry.cpp src/app/LookSchemes.cpp src/app/I18n.cpp src/app/I18nSpanish.cpp
     src/app/I18nTraditionalChinese.cpp src/app/I18nSimplifiedChinese.cpp src/app/I18nJapanese.cpp src/app/I18nItalian.cpp src/app/I18nBrazilianPortuguese.cpp src/app/I18nFrench.cpp src/app/I18nGerman.cpp src/app/I18nRussian.cpp src/app/I18nKorean.cpp src/app/StartupSplash.cpp src/app/ConnectAi.cpp src/app/AndroidHttp.cpp src/app/StoreBilling.cpp src/app/MemberSignin.cpp src/render/Camera.cpp src/render/Clusters.cpp src/render/Ghost.cpp)
   target_link_libraries(sculptforge_appshared PUBLIC sculptforge_core)
@@ -1444,6 +1444,18 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ${entry} COMMAND sculptforge_tests mesh_ray_on_a_micro_level_${part})
     set_tests_properties(${entry} PROPERTIES COST 900 TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
   endforeach()
+  # A ratio of two times, so an entry of its own with nothing beside it: 8 s alone, 246 s of a Windows share that then ran past its 600, and the ratio red with it (12-31).
+  list(APPEND own_entry --skip qremesh2_invariant_pulled_horns_stay_fast)
+  add_test(NAME sculptforge_tests_horns_alone COMMAND sculptforge_tests qremesh2_invariant_pulled_horns_stay_fast)
+  set_tests_properties(sculptforge_tests_horns_alone PROPERTIES RUN_SERIAL TRUE TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
+  # The rays against what is laid beside the mesh: the longest case of the fullest Windows share (55 s of 452 on a slow machine, 12-31), so beside it.
+  list(APPEND own_entry --skip mesh_ray_from_what_is_laid_beside_the_mesh_is_the_same_to_the_bit)
+  add_test(NAME sculptforge_tests_ray_from_what_is_laid COMMAND sculptforge_tests mesh_ray_from_what_is_laid_beside_the_mesh_is_the_same_to_the_bit)
+  set_tests_properties(sculptforge_tests_ray_from_what_is_laid PROPERTIES COST 900 TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
+  # Quad Remesh at low targets on the filled head: 19 s alone on Windows, but 331 and 337 s with three other tests beside it (12-31), so an entry of its own with nothing beside it.
+  list(APPEND own_entry --skip quad_remesh_invariant_low_target_clean_shell_filled_head)
+  add_test(NAME sculptforge_tests_low_target_filled_head COMMAND sculptforge_tests quad_remesh_invariant_low_target_clean_shell_filled_head)
+  set_tests_properties(sculptforge_tests_low_target_filled_head PROPERTIES RUN_SERIAL TRUE TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
   foreach(k RANGE ${last_shard})
     set(shard_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/shard${k})
     file(MAKE_DIRECTORY ${shard_tmp})
@@ -1533,22 +1545,26 @@ if(SCULPTFORGE_BUILD_TESTS)
   # tests/test_harness.cpp checks on every system that these lists put each case in exactly one entry.
   set(voxel_all voxel remesh)
   set(voxel_strokes remesh_repeated_crease_strokes)
-  set(voxel_rest ${voxel_all} --skip ${voxel_strokes})
-  foreach(list IN ITEMS all strokes rest)
+  # A wall-clock bar, so an entry of its own that runs with nothing beside it: beside other tests the same case took ten times as long (12-29).
+  set(voxel_alone qremesh_small_mesh_at_the_defaults)
+  set(voxel_rest ${voxel_all} --skip ${voxel_strokes} --skip ${voxel_alone})
+  foreach(list IN ITEMS all strokes rest alone)
     string(JOIN "," joined ${voxel_${list}})
     string(TOUPPER ${list} upper)
     set_property(SOURCE tests/test_harness.cpp APPEND PROPERTY COMPILE_DEFINITIONS "SF_VOXEL_${upper}=\"${joined}\"")
   endforeach()
-  set(voxel_entries sculptforge_tests_nightly_voxel)
+  set(voxel_entries sculptforge_tests_nightly_voxel sculptforge_tests_nightly_voxel_alone)
+  add_test(NAME sculptforge_tests_nightly_voxel_alone COMMAND sculptforge_tests --nightly ${voxel_alone})
   if(WIN32)
     add_test(NAME sculptforge_tests_nightly_voxel COMMAND sculptforge_tests --nightly ${voxel_rest})
     add_test(NAME sculptforge_tests_nightly_voxel_strokes COMMAND sculptforge_tests --nightly ${voxel_strokes})
     list(APPEND voxel_entries sculptforge_tests_nightly_voxel_strokes)
   else()
-    add_test(NAME sculptforge_tests_nightly_voxel COMMAND sculptforge_tests --nightly ${voxel_all})
+    add_test(NAME sculptforge_tests_nightly_voxel COMMAND sculptforge_tests --nightly ${voxel_all} --skip ${voxel_alone})
   endif()
   set_tests_properties(${voxel_entries} PROPERTIES LABELS nightly_area TIMEOUT 900
                        ENVIRONMENT "TMPDIR=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly;TEMP=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/nightly")
+  set_tests_properties(sculptforge_tests_nightly_voxel_alone PROPERTIES RUN_SERIAL TRUE)
   # The Dynamic topology nightlies alone (a painted Part's UVs: its strays only show in the nightly, 0.13.14).
   add_test(NAME sculptforge_tests_nightly_dyntopo COMMAND sculptforge_tests --nightly dyntopo)
   set_tests_properties(sculptforge_tests_nightly_dyntopo PROPERTIES LABELS nightly_area TIMEOUT 1800
@@ -2398,15 +2414,17 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(press_beside_waiting_1440 press_beside_waiting --size 1440x900)
     sculptforge_ui_test(press_beside_waiting_2880 press_beside_waiting --size 2880x1800)
     set_tests_properties(ui_picture_lift_ways ui_press_beside_waiting ui_press_beside_waiting_1440 ui_press_beside_waiting_2880 ui_dabs_before_panels ui_strokes_between ui_strokes_between_file ui_picture_lift_resize ui_picture_lift_spacemouse PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
-    set_tests_properties(ui_picture_lift_turned PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
-    set_tests_properties(ui_camera_never_waits ui_camera_behind_a_press ui_cut_shows_at_once ui_cut_round_shows_at_once ui_cut_waits_in_order ui_press_modes_wait PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_lift_turned ui_turn_while_catching_up ui_turn_catching_up_edits PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_camera_never_waits ui_camera_behind_a_press ui_cut_shows_at_once ui_cut_round_shows_at_once ui_cut_waits_in_order ui_press_modes_wait ui_boxes_show_at_once ui_boxes_wait_in_order PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_boxes_leave_the_view PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=60;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_turned_no_wait PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1;SF_PICTURE_SYMMETRY=1;SF_PICTURE_POINTS=60000")
     set_tests_properties(ui_picture_lift_turned_laying PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_undo_trailing_stroke ui_held_press_frame PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     sculptforge_ui_test(picture_stroke_lift_1440 picture_stroke_lift --size 1440x900)
     sculptforge_ui_test(picture_stroke_lift_2880 picture_stroke_lift --size 2880x1800)
     set_tests_properties(ui_picture_stroke_lift ui_picture_stroke_lift_1440 ui_picture_stroke_lift_2880 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_undone_hide ui_picture_undone_held PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
-    set_tests_properties(ui_picture_mirror PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_SYMMETRY=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_mirror ui_picture_late_twins ui_picture_late_twins_beside_pen ui_picture_late_twins_beside_pen_turned ui_turn_catching_up_again ui_picture_twins_kept PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_SYMMETRY=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_held ui_picture_weights_fresh PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     sculptforge_ui_test(switch_2027_upgrade_1440 switch_2027_upgrade --size 1440x900)
     sculptforge_ui_test(switch_2027_upgrade_2880 switch_2027_upgrade --size 2880x1800)
@@ -2679,6 +2697,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     set_tests_properties(ui_startup_steps PROPERTIES ENVIRONMENT "SF_STARTUP_TIMES=1" PASS_REGULAR_EXPRESSION
                          "startup [^\n]*: main\r?\n.*startup [^\n]*: SDL video\r?\n.*startup [^\n]*: window\r?\n.*startup [^\n]*: GL context\r?\n.*OpenGL .*startup [^\n]*: running\r?\n"
                          FAIL_REGULAR_EXPRESSION "FAIL;timed out;crashed")
+    # A wait_idle that fails names the job that still runs and since when: one is held busy, and the line has that one and no other.
+    set_tests_properties(ui_still_busy_names PROPERTIES PASS_REGULAR_EXPRESSION
+                         "still_busy_names.sfui:[0-9]+: still busy after 0.5 s [(][0-9]+ frames, [0-9.]+ s by the clock[)]: library scan for [0-9.]+ s\r?\n")
     set_tests_properties(ui_save_question_strokes ui_save_after_panel_ended_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     # (The first dab hangs: with the third, a slow runner saved before the stroke thread had come to it, and the app rightly placed the rest itself.)
     set_tests_properties(ui_save_stuck_stroke PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_HANG_AT=1;SF_SETTLE_LIMIT_S=1")
@@ -3920,7 +3941,7 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                                  ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-seen-take blind)
       set_tests_properties(ui_picture_stroke_ahead_changes_seen PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
       # Presses on a turned view, and where a waiting stroke has carved the outline in, also with an undo between.
-      foreach(part turned turned_more outline outline_behind outline_seen undone undone_mirror second_try second_try_lift)
+      foreach(part turned turned_more outline outline_behind outline_seen undone undone_mirror second_try second_try_lift second_try_seen)
         add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                         ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})

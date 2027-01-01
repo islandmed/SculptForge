@@ -67,6 +67,7 @@ void App::drawCircleShape(ImDrawList* dl, const DragEllipse& e, ImU32 fill, ImU3
 }
 
 void App::beginSelection(float x, float y, SelectTarget target, SelectShape shape) {
+    boxPress_.reset(); // (cutPress sets its own after this)
     selectTarget_ = target;
     selectShape_ = shape;
     selectPath_.assign(1, ImVec2(x, y));
@@ -103,7 +104,12 @@ void App::selectionMove(float x, float y) {
 }
 
 void App::selectionMouseUp() {
-    if (isCutShape(selectShape_))
+    const std::optional<HeldPointer> press = std::exchange(boxPress_, std::nullopt);
+    if (press && !selectMoved_ && strokesWaiting()) { // (a click: what is under it is known once the strokes are on the mesh)
+        holdPress(*press);
+        heldPointer_.push_back(heldNow(HeldPointer::Up, mouseX_, mouseY_));
+        status_ = drainStatus();
+    } else if (isCutShape(selectShape_))
         cutMouseUp(); // PanelCut.cpp
     else if (selectTarget_ == SelectTarget::Hide)
         facegroupMouseUp();
@@ -128,7 +134,7 @@ bool App::runPolygon(const char* lassoCommand, const std::vector<ImVec2>& path, 
         points += buf;
     }
     args["points"] = points;
-    runCommand(lassoCommand, args);
+    runInteractive([&] { runCommand(lassoCommand, args); }); // (strokes still being laid: it waits for them as it is now, the hand does not)
     return true;
 }
 
@@ -155,7 +161,7 @@ bool App::runSelection(const char* rectCommand, const char* lassoCommand, Args a
     args["y0"] = double(a.y);
     args["x1"] = double(b.x);
     args["y1"] = double(b.y);
-    runCommand(rectCommand, args);
+    runInteractive([&] { runCommand(rectCommand, args); });
     return true;
 }
 

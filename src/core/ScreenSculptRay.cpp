@@ -1002,7 +1002,7 @@ float MeshRay::moved(const glm::vec3& centre, float radius, size_t since) const 
     return pad;
 }
 
-void MeshRay::within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, size_t few) {
+void MeshRay::within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, size_t few, float known) {
     points.clear();
     if (!s_ || s_->tree->nodeCount() == 0) return;
     State& s = *s_;
@@ -1023,6 +1023,11 @@ void MeshRay::within(const glm::vec3& centre, float radius, const std::function<
     while (!s.stack.empty()) {
         const uint32_t n = s.stack.back();
         s.stack.pop_back();
+        if (known > 0.0f) {
+            const AABB& own = s.tree->nodeBox(n);
+            const glm::vec3 far = glm::max(glm::abs(own.min - centre), glm::abs(own.max - centre));
+            if (glm::dot(far, far) < known * known) continue;
+        }
         const Around& c = s.box(n);
         if (!meets(centre, radius, c.lo, c.hi)) continue;
         ++s.walked.nodes;

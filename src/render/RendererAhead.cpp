@@ -191,6 +191,20 @@ void Renderer::aheadOfStroke(const MeshSlot& s, int features, const RenderSettin
     }
 }
 
+// A mask's own program, once there is a mask and the others are made: a press before it is there draws as on a model without one. Never as a model opens.
+void Renderer::aheadOfMask(bool opens, const RenderSettings& settings, const PictureSurface::Look& look) {
+    const AheadStep a{AheadStep::What::Picture, ScreenPicture::kMaskedPart, 0, false};
+    if (!activeMasked() || aheadDone_.contains(aheadKey(a))) return;
+    aheadWanted_ = true;
+    for (int k = 0; k < ScreenPicture::kAheadParts; ++k)
+        if (!aheadDone_.contains(aheadKey({AheadStep::What::Picture, k, 0, true}))) return;
+    if (opens || !aheadMay(settings)) return;
+    const auto start = std::chrono::steady_clock::now();
+    picture_.handMasked();
+    if (picture_.maskedHanded()) picture_.ahead(ScreenPicture::kMaskedPart, look), aheadTook(a, msSince(start));
+    else aheadSpent_ += msSince(start); // (the driver is still at it)
+}
+
 // Before the view is drawn (the picture's programs leave textures and the depth test as they like).
 void Renderer::aheadOfPicture(const RenderSettings& settings) {
     aheadSpent_ = 0.0;
@@ -211,6 +225,7 @@ void Renderer::aheadOfPicture(const RenderSettings& settings) {
         picture_.ahead(k, look);
         aheadTook(a, msSince(start));
     }
+    aheadOfMask(opens, settings, look);
     aheadCarried_ = aheadSpent_;
 }
 

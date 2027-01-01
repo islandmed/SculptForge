@@ -11,12 +11,17 @@ LINE = re.compile(r"undo frames (\d+): (\d+) drawn, (\d+) compared with the last
 fails = []
 
 
+# How long a lifted stroke is held before it may land. Three strokes are drawn, the view turned and one taken back while the first still waits: about 2 s here, 3.4 s on a
+# computer that drew at 20 frames a second. Held 2.5 s, the first landed before the others were ready in 2 of 12 plays, and the test was red with nothing wrong.
+HOLD_MS = 6000
+
+
 def play(name, broken):
     out = os.path.join(root, name)
     user = os.path.join(out, "user")
     os.makedirs(user)
     env = dict(os.environ, SF_NO_UPDATE_CHECK="1", SF_ISOLATE="1", SF_USER_DATA_DIR=user, SF_SCREEN_FIRST="1", SF_TAKE_TESTS="1", SF_SCREEN_FIRST_VERTICES="1000",
-               SF_PICTURE_SOFTWARE="1", SF_PICTURE_LAY_DELAY_MS="2500", SF_UNDO_FRAMES="1", SF_UNDO_BROKEN=str(broken))
+               SF_PICTURE_SOFTWARE="1", SF_PICTURE_LAY_DELAY_MS=str(HOLD_MS), SF_UNDO_FRAMES="1", SF_UNDO_BROKEN=str(broken))
     run = subprocess.run([app, "--benchmark-script", os.path.join(takes, "undo_frames.sfui"), "--size", "1280x720", "--benchmark-out", os.path.join(out, "take.csv"),
                           "--benchmark-no-video", "--log-dir", out], cwd=out, env=env, capture_output=True, text=True, timeout=300)
     text = run.stdout + run.stderr

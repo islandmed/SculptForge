@@ -41,9 +41,9 @@
   <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
   <meta name="color-scheme" content="dark light">
-  <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=7">
-  <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=7">
-  <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
+  <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=8">
+  <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=8">
+  <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=8">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Assinatura SculptForge">
   <meta property="og:description" content="Membro: US$ 5 por mês ou US$ 48 por ano para votar no que construímos, ter seus pedidos priorizados e nome nos créditos; Membros Fundadores são os nossos primeiros 100 assinantes anuais. Estúdio: orçamento sob medida para o estúdio inteiro, para qualquer número de artistas, com build próprio e isolado.">
@@ -143,6 +143,16 @@
     .tier .price .now { color: var(--tier-title); font-size: inherit; font-weight: inherit; letter-spacing: inherit; margin: 0; }
     .tier .per-year { margin-top: -4px; font-size: 0.9rem; }
     /* Founding Member: our first 100 yearly members (members-live.json, else founding.json). Hidden once they are taken. */
+    .app-plans { max-width: 860px; margin: 34px auto 0; }
+    .app-plans h3 { margin: 0 0 8px; }
+    .app-plans .table-wrap { margin-bottom: 14px; }
+    .app-plans table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    .app-plans th, .app-plans td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .app-plans tbody th { width: 30%; font-weight: 600; }
+    @media (max-width: 620px) {
+      .app-plans table { table-layout: fixed; min-width: 0; font-size: 0.84rem; }
+      .app-plans th, .app-plans td { padding: 10px 6px; hyphens: auto; overflow-wrap: anywhere; }
+    }
     .tiers-wrap .android-note { margin: 14px auto 0; text-align: center; max-width: 40em; }
     .tier .founding p { font-size: inherit; color: inherit; }
     .founding[data-state="month"] p[data-when="month"] { display: block; }
@@ -357,7 +367,7 @@ Credit: the name for the credits</pre>
               <p>Membros Fundadores são os nossos primeiros 100 assinantes anuais: cargo Founder no Discord para sempre, nome nos créditos e preço congelado enquanto permanecerem assinantes. Os 25 primeiros entraram antes dessa regra.</p>
               <p data-when="month">O plano mensal é uma assinatura completa: <button type="button" class="linklike" data-founding-switch>mude para o anual</button> enquanto ainda houver vagas.</p>
             </div>
-            <p class="founding-thanks">Obrigado aos nossos primeiros Membros Fundadores: <a href="supporters.html#founding" translate="no">Richard Throgmorton (MakIt3D), Hameron, macklorange, Hong&#x27;s Art Lab (hmh426), Artizmo, ebarranco, Fenix, Rand_gogh, TETSUYA, Arvind Sond +10</a>.</p>
+            <p class="founding-thanks">Obrigado aos nossos primeiros Membros Fundadores: <a href="supporters.html#founding" translate="no">Richard Throgmorton (MakIt3D), Hameron, macklorange, Hong&#x27;s Art Lab (hmh426), Artizmo, Lex, ebarranco, Derrick J Archuleta, Fenix, Rand_gogh +13</a>.</p>
             <p class="cta"><a class="btn" data-member-link href="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" data-yearly="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" data-monthly="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" rel="noopener">Torne-se membro</a></p>
             <noscript><p class="per-year">Prefere mensal? <a href="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" rel="noopener">US$ 5 por mês</a></p></noscript>
           </article>
@@ -375,6 +385,22 @@ Credit: the name for the credits</pre>
             <p class="cta"><a class="btn" data-mail="Studio quote" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Pedir orçamento</a></p>
             <p class="per-year"><a href="studios.html#membership">O que um estúdio recebe</a></p>
           </article>
+        </div>
+        <!-- Which app a plan includes: the same words as mobile.html and terms.html#billing; change them together. -->
+        <div class="app-plans" id="apps">
+          <h3>iPad e Android: o que sua assinatura inclui</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><td></td><th scope="col">Android</th><th scope="col">iPad: em breve</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Assinatura anual, paga pelo preço cheio</th><td>Inclui o app Android para membros, mesmo depois que a assinatura termina. É um download separado, não o app do Google Play.</td><td>Inclui o app para iPad, mesmo depois que a assinatura termina</td></tr>
+                <tr><th scope="row">Assinatura mensal</th><td>Inclui o app Android para membros enquanto estiver ativa</td><td>Não inclui o app para iPad</td></tr>
+                <tr><th scope="row">Compra na loja</th><td>Google Play: 7 dias de teste, depois uma compra única</td><td>App Store: 7 dias de teste, depois uma compra única</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="fine">Membros baixam nosso app Android para membros na <a href="../android-members.html">página de membros</a> com o código de membro e entram com o mesmo código. O app no Google Play é uma compra separada e não aceita código de membro.</p>
+          <p class="fine">Sua loja mostra o preço. As condições das assinaturas estão nos <a href="../terms.html#billing">termos</a>.</p>
         </div>
         <!-- What artists say: testimonials.json (consent on record, exact wording); testimonials.js redraws from it. -->
         <aside class="tiers-voices" aria-labelledby="voices-title">
@@ -394,7 +420,7 @@ Credit: the name for the credits</pre>
         <p class="fine support-fine">Builds para estúdios seguem a licença GPL-3.0 como todo build do SculptForge: o código-fonte é seu para compartilhar. O que permanece privado são os assets, as configurações e a rede do seu estúdio. <a href="studios.html#faq">Dúvidas de estúdios</a>.</p>
         <p class="fine support-fine" id="refunds">Os pagamentos são processados pelo Stripe (cartões, Apple Pay, Google Pay); o SculptForge nunca vê os dados do seu cartão. Os planos de membro são assinaturas dos benefícios do SculptForge; cancele quando quiser no <a href="https://billing.stripe.com/p/login/4gM7sL8uXc5s4iv5eh4F200" rel="noopener">portal do cliente</a>. <a href="../terms.html#refunds">Termos de assinatura e reembolsos</a>.</p>
         <p class="promise">O app para desktop no Windows, macOS e Linux é gratuito para todos: nada nele é bloqueado por pagamento, e toda versão de desktop segue gratuita, sem anúncios, sem contas e sem telemetria; correções de bugs e segurança saem para todos no mesmo dia.</p>
-        <p class="fine android-note">O SculptForge para Android está no Google Play: experimente o app completo por 7 dias e depois desbloqueie com uma compra única. Esta é a primeira versão para Android; uma atualização com correções virá em seguida. Em breve no iPad.</p>
+        <p class="fine android-note">O SculptForge para Android está no Google Play: experimente o app completo por 7 dias e depois desbloqueie com uma compra única. Em breve no iPad.</p>
       </div>
     </section>
 

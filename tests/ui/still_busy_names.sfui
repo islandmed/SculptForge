@@ -1,0 +1,7 @@
+# cold
+# A wait_idle that fails says what is still running, and since when. This script ends in that failure on purpose: ctest wants the line
+# (CMakeLists.txt, ui_still_busy_names), with the held job in it and no other.
+run new_sphere subdivisions=3
+wait_idle 60
+hold_busy library scan
+wait_idle 0.5

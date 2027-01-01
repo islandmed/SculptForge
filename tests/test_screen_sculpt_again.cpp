@@ -384,7 +384,7 @@ public:
         now_.recomputeAllNormals();
         tree_.build(now_);
     }
-    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
+    void within(const glm::vec3& centre, float radius, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, float) override {
         points.clear();
         for (uint32_t v = 0; v < start_.vertexCount(); ++v)
             if (glm::distance(now_.positions[v], centre) <= 1.001f * radius && keep(v)) points.push_back(v);
@@ -1038,7 +1038,7 @@ struct OffersAll : PicturePick {
     float moved(const glm::vec3&, float, size_t = 0) const override { return 1e6f; }
     size_t n;
     OffersAll(const PicturePickFrom& from, const Mesh& mesh, const BVH& tree) : PicturePick(from, mesh, tree), n(mesh.vertexCount()) {}
-    void within(const glm::vec3&, float, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points) override {
+    void within(const glm::vec3&, float, const std::function<bool(uint32_t)>& keep, std::vector<uint32_t>& points, float) override {
         points.clear();
         for (uint32_t v = 0; v < n; ++v)
             if (keep(v)) points.push_back(v);
@@ -1416,7 +1416,7 @@ TEST(screen_sculpt_lists_from_one_walk_are_those_of_a_walk_each) {
                         if (mirrored) press.imageWeight = masked ? imageMask : ScreenSculpt::Weight{}, press.twins = twins;
                         pic.pickWith(std::make_shared<PicturePick>(from, model, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
                         pic.ground(model, press);
-                        ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard;
+                        ScreenSculpt::bySets = false, ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard;
                         for (int i = 0; i < 24; ++i) {
                             if (jumps && i == 4) d.x = mid + 45.0f;
                             d.share = 0.4f; // (most reports show a dab before it is whole)
@@ -1425,7 +1425,7 @@ TEST(screen_sculpt_lists_from_one_walk_are_those_of_a_walk_each) {
                             d.x += jumps ? 3.0f : 7.0f;
                         }
                         pic.lift();
-                        ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
+                        ScreenSculpt::bySets = true, ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
                         CHECK(pic.picks() && pic.asks());
                         return pic.gathered();
                     };
@@ -1501,10 +1501,10 @@ TEST(screen_sculpt_a_stroke_over_the_last_points_lists_them_as_a_walk_each_does)
                 pic.roam();
                 pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
                 pic.ground(model, 64, &d);
-                ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
+                ScreenSculpt::bySets = false, ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
                 for (int i = 0; i < 20; ++i, d.x += 2.0f) pic.pen(d), pic.takeNews();
                 pic.lift();
-                ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
+                ScreenSculpt::bySets = true, ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
             }
             size_t unlike = heard[0].size() != heard[1].size(), lists = 0;
             for (size_t i = 0; i < std::min(heard[0].size(), heard[1].size()); ++i) unlike += heard[0][i] != heard[1][i];
@@ -1547,14 +1547,14 @@ TEST(screen_sculpt_a_dab_shown_elsewhere_walks_for_itself) {
                     pic.roam();
                     pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
                     pic.ground(model, 64, &d);
-                    ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
+                    ScreenSculpt::bySets = false, ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
                     for (int i = 0; i < 16; ++i) {
                         d.x = kSize * 0.5f + (i % 2 ? 45.0f : -45.0f);
                         pic.pen(d);
                         shown += pic.takeNews().showing.size();
                     }
                     pic.lift();
-                    ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
+                    ScreenSculpt::bySets = true, ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
                     g[anew] = pic.gathered();
                 }
                 size_t unlike = heard[0].size() != heard[1].size();
@@ -1590,9 +1590,9 @@ TEST(screen_sculpt_a_walk_is_not_kept_past_what_the_dabs_have_moved) {
                 pic.roam();
                 pic.pickWith(std::make_shared<PicturePick>(from, model, tree));
                 pic.ground(model, 64, &d);
-                ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
+                ScreenSculpt::bySets = false, ScreenSculpt::walkAnew = anew, ScreenSculpt::heard = &heard[anew];
                 for (int i = 0; i < 25; ++i, d.x += on) CHECK(pic.dab(d));
-                ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
+                ScreenSculpt::bySets = true, ScreenSculpt::walkAnew = false, ScreenSculpt::heard = nullptr;
                 g[anew] = pic.gathered();
             }
             size_t unlike = heard[0].size() != heard[1].size();
@@ -1602,4 +1602,199 @@ TEST(screen_sculpt_a_walk_is_not_kept_past_what_the_dabs_have_moved) {
             CHECK(g[0].walks > 1);
         }
     ScreenSculpt::kEnough = enough;
+}
+
+// By numbers alone, for every step: going through a set brings the points a walk for it keeps, all of them and no other, each once; at the end too, where the last row isn't full.
+TEST(screen_sculpt_a_set_names_the_points_a_walk_for_it_brings) {
+    size_t unlike = 0, looked = 0;
+    for (const size_t n : {size_t(1), size_t(2), size_t(1000), size_t(4097), size_t(12289), size_t(40962), size_t(163842), size_t(3600002), size_t(28000001)})
+        for (uint32_t step = 0; step <= 60; ++step) {
+            const uint32_t level = (step + 3) / 4;
+            const uint64_t row = n <= 50000 || level > 13 ? 0 : ((uint64_t(n) - 1) >> 13) << (13 - level); // (of a large one the last rows: all full ones are alike)
+            const uint64_t from = row << level;
+            if (n > 50000 && level > 13) continue; // (few points: the small ones have these steps)
+            std::vector<uint32_t> named, brought;
+            ScreenSculpt::setNames(step, n, row, [&](uint32_t v) {
+                if (v >= from) named.push_back(v);
+            });
+            for (uint64_t v = from; v < n; ++v)
+                if (ScreenSculpt::walkBrings(uint32_t(v), step, n)) brought.push_back(uint32_t(v));
+            std::sort(named.begin(), named.end());
+            unlike += named != brought, ++looked;
+        }
+    std::printf("  %zu of %zu sets unlike\n", unlike, looked);
+    CHECK(unlike == 0 && looked > 500);
+}
+
+// A coarse set gone through by its own numbers, with a walk for the rim alone, gives every dab the list the walk of all the ball gave it: the same points in the same order,
+// the planes and the dabs' places the same to the bit (the pen's ray asks for the boxes the walk hasn't brought up). Whatever is masked or covered, mirrored
+// or not, on however many threads.
+TEST(screen_sculpt_a_dab_that_goes_through_its_set_is_the_one_that_walked) {
+    const Mesh model = denseOnTheRight();
+    const Ball ball(2); // (its view)
+    BVH tree;
+    tree.build(model);
+    tree.addVertexOwners(model);
+    Symmetry sym;
+    sym.y = true; // (the two halves are left and right)
+    const SymCopy copy = symmetryCopies(sym)[1];
+    const auto twins = ScreenSculpt::twins(model, copy);
+    PicturePickFrom from;
+    from.pick.canvas = glm::vec4(0.0f, 0.0f, float(kSize), float(kSize));
+    from.pick.camera.distance = 6.0f, from.pick.camera.fovY = 0.5f;
+    const float mid = kSize * 0.5f;
+    const auto weight = [&](float side, bool masked, bool covered) -> ScreenSculpt::Weight {
+        if (!masked && !covered) return {};
+        return [&model, side, masked, covered](uint32_t v) {
+            const glm::vec3& x = model.positions[v];
+            if (covered && std::sin(23.0f * x.x) * std::sin(19.0f * side * x.y) > 0.7f) return PictureWeights::kCovered;
+            return masked ? std::clamp(0.6f + 2.0f * side * x.y, 0.0f, 1.0f) : 1.0f;
+        };
+    };
+    const size_t enough = std::exchange(ScreenSculpt::kEnough, size_t(1000));
+    enum Mirror { None, Listed };
+    using Heard = std::vector<std::vector<uint32_t>>;
+    size_t rims = 0, alone = 0;
+    for (const Mirror mirror : {None, Listed})
+        for (const int held : {0, 1, 2, 3}) // (1: a mask, 2: covered points, 3: both)
+            for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+                std::vector<ScreenSculpt::OnMesh> dabs;
+                const auto stroke = [&](bool sets, int threads, Heard& heard) {
+                    ThreadPool own(threads);
+                    const PoolInstead instead(own);
+                    ScreenSculpt::Dab d;
+                    d.radius = 50.0f, d.strength = 0.8f, d.brush = brush, d.x = mid - 90.0f, d.y = mid + 25.0f;
+                    ScreenSculpt pic;
+                    CHECK(pic.begin(ball.v, ball.cast(model)));
+                    pic.roam();
+                    if (mirror != None) CHECK(pic.mirror(copy));
+                    ScreenSculpt::Press press{64, d, weight(1.0f, held & 1, held & 2), false, {}, {}, {}};
+                    if (mirror != None) press.imageWeight = weight(-1.0f, held & 1, held & 2);
+                    if (mirror == Listed) press.twins = twins;
+                    pic.pickWith(std::make_shared<PicturePick>(from, model, tree, press.weight, press.atReach, press.imageWeight, press.imageAtReach));
+                    pic.ground(model, press);
+                    ScreenSculpt::bySets = sets, ScreenSculpt::heard = &heard;
+                    for (int i = 0; i < 24; ++i) {
+                        if (i == 4) d.x = mid + 45.0f; // (a jump to ground nobody has touched)
+                        d.share = 0.4f;
+                        pic.pen(d);
+                        d.x += i < 14 ? 3.0f : 9.0f;
+                    }
+                    pic.lift();
+                    ScreenSculpt::bySets = true, ScreenSculpt::heard = nullptr;
+                    CHECK(pic.picks() && pic.asks());
+                    dabs = pic.onMesh(nullptr, nullptr);
+                    return pic.gathered();
+                };
+                Heard walked;
+                const ScreenSculpt::Gathered was = stroke(false, 1, walked);
+                const std::vector<ScreenSculpt::OnMesh> then = dabs;
+                CHECK(was.sets == 0 && was.walks > 1 && then.size() >= 6);
+                for (const int threads : {1, 2, 8}) {
+                    Heard named;
+                    const ScreenSculpt::Gathered now = stroke(true, threads, named);
+                    size_t apart = dabs.size() != then.size();
+                    for (size_t i = 0; i < std::min(dabs.size(), then.size()); ++i) {
+                        const ScreenSculpt::OnMesh &a = then[i], &b = dabs[i];
+                        apart += a.kernel.center != b.kernel.center || a.kernel.r != b.kernel.r || a.kernel.areaNormal != b.kernel.areaNormal || a.kernel.areaCenter != b.kernel.areaCenter || a.uneven != b.uneven || a.alone != b.alone;
+                        if (a.uneven && b.uneven) {
+                            const PlaneKernel p = a.other().kernel, q = b.other().kernel;
+                            apart += p.areaNormal != q.areaNormal || p.areaCenter != q.areaCenter;
+                        }
+                    }
+                    size_t unlike = walked.size() != named.size();
+                    for (size_t i = 0; i < std::min(walked.size(), named.size()); ++i) unlike += walked[i] != named[i];
+                    std::printf("  %s, %s, held %d, %d threads: %zu of %zu lists unlike, %zu of %zu dabs apart; %zu sets gone through, %zu walks (%zu before)\n", brushName(brush),
+                                mirror == None ? "no mirror" : "mirrored", held, threads, unlike, walked.size(), apart, dabs.size(), now.sets, now.walks, was.walks);
+                    CHECK(unlike == 0 && apart == 0);
+                    CHECK(now.sets > 0 && now.lists == was.lists);
+                    rims += now.walks, alone += now.sets - std::min(now.sets, now.walks);
+                }
+            }
+    ScreenSculpt::kEnough = enough;
+    CHECK(rims > 0 && alone > 0); // (both: a set by itself, and one with a walk of the rim)
+}
+
+// Pressed before the mesh's list of twins was there (28M: some seconds after opening), a mirrored stroke is done again with it at the lay: it lands where it was shown and
+// where the same stroke with the list does, both sides each other's image to the bit, so the strokes after it find their pairs.
+TEST(screen_sculpt_a_mirrored_stroke_begun_before_its_twins_is_done_again_with_them) {
+    Ball ball(3);
+    ball.mesh = makeQuadSphere(200, 2.0f);
+    ball.mesh.recomputeAllNormals(), ball.mesh.clearDirty();
+    const Mesh& mesh = ball.mesh;
+    const SymCopy copy{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
+    const std::shared_ptr<const ScreenSculpt::Twins> twins = ScreenSculpt::twins(mesh, copy);
+    BVH tree;
+    tree.build(mesh);
+    const std::vector<float> depth = ball.cast(mesh);
+    const float mid = 0.5f * kSize, px = ball.v.proj[1][1] * 0.5f * kSize / 5.0f; // pixels per unit, about
+    // What a mask on the pen's side alone holds: half there, softly.
+    const ScreenSculpt::Weight held = [&](uint32_t v) { return mesh.positions[v].x > 0.0f ? std::clamp(0.5f + 4.0f * mesh.positions[v].y, 0.0f, 1.0f) : 1.0f; };
+    std::vector<float> weights(mesh.vertexCount());
+    for (uint32_t v = 0; v < weights.size(); ++v) weights[v] = held(v);
+    float worst = 0.0f, today = 0.0f;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay})
+        for (const float radius : {25.0f, 90.0f})
+            for (const bool across : {false, true})
+                for (const bool mask : {false, true}) {
+                    ScreenSculpt::Dab d;
+                    d.radius = radius, d.strength = 0.6f, d.brush = brush;
+                    const glm::vec2 a = across ? glm::vec2(mid - 50.0f, mid - 25.0f) : glm::vec2(mid + 95.0f, mid - 40.0f), b = across ? glm::vec2(mid + 45.0f, mid + 30.0f) : glm::vec2(mid + 80.0f, mid + 45.0f);
+                    d.x = a.x, d.y = a.y;
+                    const auto press = [&](bool list) {
+                        ScreenSculpt::Press p{4, d, mask ? held : ScreenSculpt::Weight(), false, {}, {}, {}, {}, {}};
+                        if (list) p.twins = twins;
+                        return p;
+                    };
+                    const auto drawn = [&](ScreenSculpt& pic, bool list) {
+                        CHECK(pic.begin(ball.v, depth) && pic.mirror(copy));
+                        pic.ground(mesh, press(list));
+                        ball.draw(pic, d, a, b);
+                        CHECK(pic.needsTwins() == !list);
+                    };
+                    const auto landed = [&](ScreenSculpt& pic) {
+                        ScreenSculpt::Scratch scratch;
+                        scratch.twins = twins.get();
+                        if (mask) scratch.weights = weights;
+                        std::vector<uint32_t> points;
+                        std::vector<glm::vec3> moves, at = mesh.positions;
+                        pic.lay(mesh, scratch, points, moves);
+                        CHECK(!points.empty());
+                        for (size_t i = 0; i < points.size(); ++i) at[points[i]] += moves[i];
+                        return at;
+                    };
+                    const auto apart = [&](const std::vector<glm::vec3>& p, const std::vector<glm::vec3>& q) {
+                        float most = 0.0f;
+                        for (size_t i = 0; i < p.size(); ++i) most = std::max(most, glm::distance(p[i], q[i]) * px);
+                        return most;
+                    };
+                    ScreenSculpt good, late, anew;
+                    drawn(good, true), drawn(late, false);
+                    CHECK(late.again(anew, mesh, press(true), Ball::by(mesh, tree)) == ScreenSculpt::Again::Done);
+                    CHECK(!anew.needsTwins() && anew.stand());
+                    const std::vector<glm::vec3> with = landed(good), done = landed(anew), before = landed(late);
+                    // (Where it was shown: the press's own dabs, walked point by point.)
+                    std::vector<glm::vec3> shown = mesh.positions;
+                    if (!mask) {
+                        const std::vector<const ScreenSculpt*> all{&late};
+                        const ScreenSculpt::Waiting w = ScreenSculpt::waiting(all);
+                        for (size_t i = 0; i < shown.size(); ++i) {
+                            glm::vec3 n = mesh.normals[i];
+                            ScreenSculpt::waitedMove(w, shown[i], n);
+                        }
+                    }
+                    size_t lost = 0, pairs = 0;
+                    if (!mask) // (one side held: they part there, as with today's brush)
+                        for (uint32_t i = 0; i < done.size(); ++i)
+                            if (const uint32_t t = twins->of[i]; t != i) ++pairs, lost += !(done[t] == copy.point(done[i]));
+                    const float height = apart(with, mesh.positions), beside = apart(with, done), off = mask ? 0.0f : apart(shown, done), was = mask ? apart(with, before) : apart(shown, before);
+                    std::printf("  %s, %.0f px, %s%s: %.2f px high; shown | landed %s px, with the list | without %.6f px (not done again: %.4f); %zu of %zu pairs lost\n", brush == BrushType::Clay ? "Clay" : "Standard", double(radius),
+                                across ? "across" : "beside", mask ? ", a mask on one side" : "", double(height), mask ? "(not looked at)" : std::to_string(off).c_str(), double(beside), double(was), lost, pairs);
+                    CHECK(lost == 0);
+                    CHECK(height > 1.0f);
+                    CHECK(beside < 0.01f && off < 0.1f);
+                    worst = std::max({worst, beside, off}), today = std::max(today, was);
+                }
+    std::printf("  at most %.4f px; not done again %.4f px\n", double(worst), double(today));
+    CHECK(today > 0.2f); // (else none of these cases would show a stroke that isn't done again)
 }
