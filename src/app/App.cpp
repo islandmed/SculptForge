@@ -1421,6 +1421,10 @@ int App::run() {
         uint64_t frames = 0, samples = 0, lagSamples = 0;
         float cx = 0.0f, cy = 0.0f, r = 0.0f;
         double angle = 0.0; // the pointer's angle round the circle (0 at the press, 4 pi at the end)
+        glm::vec2 pen{0.0f};    // the last sample, and the way from each to the next so far (px): what the dabs are cut from
+        double way = 0.0;
+        size_t made = 0, thinned = 0; // dabsMade_ (less the dabs the press placed past the queue) and dabsThinned_ before the stroke
+        int lost = 0;           // SF_MEASURE_LOSE: thrown away so far
         std::vector<glm::vec2> dabs;
         MeasureView view{};     // the view before the stroke (it starts once this has held still for a second)
         double viewSince = 0.0;
@@ -1598,7 +1602,10 @@ int App::run() {
                 strength_ = std::clamp(float(std::atof(v)), 0.0f, 1.0f);
             if (verify || heldEnv) sm.before = meshStateHash(doc_.mesh);
             if (heldEnv) sm.heldFrom = doc_.mesh.positions, heldThen_ = {doc_.mesh.mask, 0, doc_.undo.undoCount(), false};
+            sm.made = size_t(dabsMade_), sm.thinned = dabsThinned_;
+            sm.pen = {sm.cx + sm.r, sm.cy};
             onMouseDown(sm.cx + sm.r, sm.cy, SDL_BUTTON_LEFT);
+            sm.made -= sm.dabs.size(); // (unsigned: it comes out right in the difference below)
             if (drag_ != Drag::Stroke) {
                 std::printf("Stroke: no stroke began (nothing to sculpt under the circle's start)\n");
                 return 1;
@@ -1618,8 +1625,17 @@ int App::run() {
             static const bool resize = std::getenv("SF_MEASURE_RESIZE") != nullptr;
             if (resize) radiusPx_ = std::clamp(options_.measureStrokeRadius > 0.0f ? options_.measureStrokeRadius : 60.0f, 2.0f, 800.0f) *
                                     (1.0f + 0.4f * float(std::sin(u * 40.0)));
-            onMouseMove(sm.cx + sm.r * float(std::cos(a)), sm.cy + sm.r * float(std::sin(a)), 0.0f, 0.0f, false);
+            // SF_MEASURE_SLOW=ms: each pass takes that much longer, as on a full machine: few samples, far apart (SF_DAB_DELAY_MS: dear dabs too).
+            static const int slowMs = [] { const char* v = std::getenv("SF_MEASURE_SLOW"); return v ? std::clamp(std::atoi(v), 0, 1000) : 0; }();
+            if (slowMs) SDL_Delay(Uint32(slowMs));
+            const glm::vec2 pen{sm.cx + sm.r * float(std::cos(a)), sm.cy + sm.r * float(std::sin(a))};
+            onMouseMove(pen.x, pen.y, 0.0f, 0.0f, false);
+            sm.way += double(glm::length(pen - sm.pen));
+            sm.pen = pen;
             ++sm.samples;
+            // SF_MEASURE_LOSE=n: n waiting dabs are thrown away, one a pass: the check below must see each of them.
+            static const int lose = [] { const char* v = std::getenv("SF_MEASURE_LOSE"); return v ? std::atoi(v) : 0; }();
+            if (sm.lost < lose && sm.samples > 5 && !dabQueue_.empty()) dabQueue_.pop(), ++sm.lost;
             if (u >= 1.0) {
                 sm.releaseAt = seconds();
                 onMouseUp(); // places the dabs still waiting (or, with predictive strokes, leaves them to the solver)
@@ -1723,14 +1739,20 @@ int App::run() {
                 } else if (verify && !verifyStroke(sm.before, sm.dabs, sm.radii)) return 1;
                 // The test (ui_stroke_path, a light sphere): every dab placed, all of them on the circle.
                 const float spacing = dabSpacingPx(radiusPx_, 0.15f);
-                const double expected = 4.0 * 3.14159265358979 * double(sm.r) / double(spacing);
                 if (std::getenv("SF_MEASURE_RESIZE")) return 0; // (the spacing changed with the size: verify checked it)
+                // What this run's pen samples allow: the way from each to the next (on a slow machine they are few, and the chords a little shorter than the circle).
+                const double allowed = sm.way / double(spacing);
+                // Each dab made is placed or left out on purpose to keep up; any other is a lost one. SF_STROKE_BACKLOG=0: none is left out.
                 const char* backlog = std::getenv("SF_STROKE_BACKLOG");
-                const double wanted = (backlog && std::string_view(backlog) == "0" ? 0.98 : 0.9) * expected; // (0: none is left out to keep up, so none may be missing but what the chords between samples save)
-                const bool enough = double(sm.dabs.size()) >= wanted, onCircle = !off.empty() && off.back() < spacing;
-                if (!enough || !onCircle)
-                    std::printf("Stroke check failed: %zu dabs placed (want %.0f or more of %.0f), %zu made, %zu left out to keep up, worst %.1f px off the circle (want under %.1f)\n",
-                                sm.dabs.size(), wanted, expected, size_t(dabsMade_), dabsThinned_, double(off.empty() ? 0.0f : off.back()), double(spacing));
+                const bool every = backlog && std::string_view(backlog) == "0";
+                const size_t made = size_t(dabsMade_) - sm.made, leftOut = dabsThinned_ - sm.thinned;
+                const long long missing = (long long)made - (long long)leftOut - (long long)sm.dabs.size();
+                const double wanted = (every ? 0.98 : 0.9) * allowed;
+                const bool enough = double(sm.dabs.size()) >= wanted && missing == 0 && !(every && leftOut), onCircle = !off.empty() && off.back() < spacing;
+                std::printf("Stroke check %s: %zu dabs placed of %zu made, %zu left out to keep up, %lld missing; the pen's %llu samples allow %.0f (want %.0f or more); "
+                            "worst %.1f px off the circle (want under %.1f)\n",
+                            enough && onCircle ? "ok" : "failed", sm.dabs.size(), made, leftOut, missing, (unsigned long long)sm.samples, allowed, wanted,
+                            double(off.empty() ? 0.0f : off.back()), double(spacing));
                 return enough && onCircle ? 0 : 1;
             }
         }

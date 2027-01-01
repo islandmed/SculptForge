@@ -3766,7 +3766,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A fast stroke in the interactive loop (dabs queued, placed a few milliseconds a frame): every dab lands on the
     # pointer's circle (#19).
     # (SF_STROKE_BACKLOG=0, here and in the ui_stroke_background tests: a machine that falls behind the pointer leaves dabs out on purpose, on a slow
-    # runner maybe more than the tenth this check allows then. With none left out it wants 98 of 100, and a missing one is a lost one.)
+    # runner maybe more than the tenth this check allows then. With none left out each dab made must be placed: a missing one is a lost one.)
     add_test(NAME ui_stroke_path COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     # (and a throwaway profile never asks the public feed: the guard ends the run if it does, core/UpdateCheck.h)
     set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NETWORK_GUARD=1;SF_STROKE_BACKLOG=0")
@@ -3951,6 +3951,14 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ui_stroke_persistent_upload COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
     set_tests_properties(ui_stroke_persistent_upload PROPERTIES LABELS ui TIMEOUT 60
                          ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0;SF_BG_GHOST=1;SF_PERSISTENT_UPLOAD=1")
+    # What these checks are worth: on a slow, full machine (100 ms more a pass, 15 ms more a dab) the stroke passes, and with one dab lost it fails.
+    add_test(NAME ui_stroke_slow_machine COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
+    set_tests_properties(ui_stroke_slow_machine PROPERTIES LABELS ui TIMEOUT 90
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0;SF_BG_GHOST=1;SF_MEASURE_SLOW=100;SF_DAB_DELAY_MS=15")
+    add_test(NAME ui_stroke_lost_dab COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
+    set_tests_properties(ui_stroke_lost_dab PROPERTIES LABELS ui TIMEOUT 60
+                         PASS_REGULAR_EXPRESSION "Stroke check failed: [0-9]+ dabs placed of [0-9]+ made, 0 left out to keep up, 1 missing"
+                         ENVIRONMENT "SF_NO_UPDATE_CHECK=1;SF_MEASURE_VERIFY=1;SF_BACKGROUND_DABS=1;SF_STROKE_BACKLOG=0;SF_BG_GHOST=1;SF_MEASURE_LOSE=1")
     # A stroke on the picture over a mask, over hidden faces and into a layer, in the interactive loop: what is held keeps its place to the bit,
     # Undo and Redo are exact (ScreenFirstHeld.cpp).
     set(held_mask "mask_rect x0=-1 x1=0")
