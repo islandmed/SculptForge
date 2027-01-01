@@ -62,7 +62,7 @@ PenAction penActionFromId(const std::string& id, PenAction fallback) {
     return fallback;
 }
 
-Json toJson(const TabletSettings& t) {
+Json toJson(const TabletSettings& t, bool pencil) {
     Json curve = Json::object();
     curve.set("gamma", double(t.curve.gamma));
     curve.set("min", double(t.curve.minOut));
@@ -71,6 +71,7 @@ Json toJson(const TabletSettings& t) {
     curve.set("fullAt", double(t.curve.fullAt));
     Json j = Json::object();
     j.set("pressureCurve", curve);
+    if (pencil) j.set("pencilCurve", true);
     j.set("eraser", std::string(penActionId(t.eraser)));
     Json buttons = Json::array();
     for (PenAction a : t.buttons) buttons.push(std::string(penActionId(a)));
@@ -82,14 +83,16 @@ Json toJson(const TabletSettings& t) {
     return j;
 }
 
-void fromJson(const Json& j, TabletSettings& t) {
+void fromJson(const Json& j, TabletSettings& t, bool pencil) {
     if (!j.isObject()) return;
-    if (const Json& c = j["pressureCurve"]; c.isObject()) {
+    const bool fromPencil = j["pencilCurve"].asBool(false);
+    if (const Json& c = j["pressureCurve"]; c.isObject() && (pencil || !fromPencil)) { // (an iPad's settings on another system: its curve is for the Pencil)
         t.curve.gamma = std::clamp(float(c["gamma"].asNumber(t.curve.gamma)), 0.25f, 4.0f);
         t.curve.minOut = clamp01(float(c["min"].asNumber(t.curve.minOut)));
         t.curve.maxOut = clamp01(float(c["max"].asNumber(t.curve.maxOut)));
         t.curve.threshold = std::clamp(float(c["threshold"].asNumber(t.curve.threshold)), 0.0f, 0.9f);
         t.curve.fullAt = std::clamp(float(c["fullAt"].asNumber(t.curve.fullAt)), t.curve.threshold + 0.05f, 1.0f);
+        if (pencil && !fromPencil && t.curve.isLinear()) t.curve = PressureCurve::soft();
     }
     if (j["eraser"].isString()) {
         const PenAction a = penActionFromId(j["eraser"].asString(), t.eraser);
