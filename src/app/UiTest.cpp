@@ -1181,6 +1181,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_press_twins") return double(app_.pictureTwinPresses_); // presses of mirrored strokes that had the mirrored points' list
     if (name == "picture_twins_ready") return app_.pictureStrokes_.empty() && !app_.solverBusy() && app_.pictureTwins_ && app_.pictureTwinsAt_ == app_.doc_.mesh.changeStamp ? 1.0 : 0.0; // that list is there, of the mesh as it stands
     if (name == "picture_strokes_laid") return double(app_.pictureLaid_); // painted on the picture and on the mesh now, since the start
+    if (name == "picture_twins_making") return app_.pictureTwinsAhead_.making.valid() ? 1.0 : 0.0; // one is being made aside, or is done and not taken yet
     if (name == "picture_strokes_redone") return double(app_.pictureRedone_); // ... of them, those done again on the mesh at the lay
     if (name == "clay_deep_picture") return double(app_.pictureKeptDeep_); // points of the last stroke laid that Clay found far below its plane and weighs by where: a stroke of the picture
     if (name == "clay_deep_mesh") return double(app_.doc_.sculptor.clayKeptDeep()); // the same, of the brush on the mesh
@@ -1345,6 +1346,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "curve_reapply_waiting") return app_.curveReapply_.curve ? 1.0 : 0.0;
     if (name == "picture_dabs_waiting") return double(app_.dabQueue_.size());
     if (name == "picture_drain_worst_dabs") return std::exchange(app_.pictureDrainWorstDabs_, 0); // since the last read (it resets)
+    if (name == "picture_waiting_shown") return !app_.pictureWaiting_.empty() && app_.renderer_.showsWaiting(app_.doc_.meshKey(app_.doc_.activePart)) ? 1.0 : 0.0; // the last frame drew the strokes the mesh lacks
     if (name == "picture_drain_worst_ms") return std::exchange(app_.pictureDrainWorstMs_, 0.0); // since the last read (it resets)
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
     if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)

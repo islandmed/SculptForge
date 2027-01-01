@@ -6,6 +6,7 @@
 // recent file still opens after iPadOS clears its temporary folder. Saving needs no picker: Documents (dialogs::iosDocumentsDir),
 // which the Files app shows as "On My iPad > SculptForge".
 #include "app/NativeDialog.h"
+#include "app/PickedFile.h"
 
 #import <UIKit/UIKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -55,12 +56,25 @@ static void answer(SFDocumentPickerDelegate* d, const std::vector<std::string>& 
     std::vector<std::string> paths;
     for (NSURL* url in urls) {
         if (!url.fileURL) continue;
-        NSURL* to = [dir URLByAppendingPathComponent:url.lastPathComponent];
-        [fm removeItemAtURL:to error:nil];
+        // (first beside the kept files, then under its name by the rule Android uses too: never over a project saved since)
+        const std::string incoming = [dir URLByAppendingPathComponent:@(sf::dialogs::kPickedIncoming)].path.UTF8String;
+        [fm removeItemAtPath:@(incoming.c_str()) error:nil];
         NSError* error = nil;
-        if ([fm moveItemAtURL:url toURL:to error:&error] || [fm copyItemAtURL:url toURL:to error:&error])
-            paths.push_back(to.path.UTF8String);
-        else SDL_Log("Couldn't keep %s: %s", url.path.UTF8String, error.localizedDescription.UTF8String);
+        if (![fm moveItemAtURL:url toURL:[NSURL fileURLWithPath:@(incoming.c_str())] error:&error] &&
+            ![fm copyItemAtURL:url toURL:[NSURL fileURLWithPath:@(incoming.c_str())] error:&error]) {
+            SDL_Log("Couldn't keep %s: %s", url.path.UTF8String, error.localizedDescription.UTF8String);
+            sf::dialogs::setPickedNote(sf::dialogs::kPickedUnread);
+            continue;
+        }
+        const sf::dialogs::KeptFile kept =
+            sf::dialogs::keepPicked(incoming, dir.path.UTF8String, url.lastPathComponent.precomposedStringWithCanonicalMapping.UTF8String, paths);
+        if (kept.path.empty()) {
+            [fm removeItemAtPath:@(incoming.c_str()) error:nil];
+            sf::dialogs::setPickedNote(sf::dialogs::kPickedUnread);
+            continue;
+        }
+        if (kept.note) sf::dialogs::setPickedNote(kept.note);
+        paths.push_back(kept.path);
     }
     answer(self, paths);
 }

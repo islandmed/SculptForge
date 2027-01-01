@@ -91,7 +91,7 @@ await open('en-US', async (page, bad) => {
 
 // No way back into English by clicking: a link to a page that exists in the reader's language goes to that one, and the
 // only English pages linked are the legal ones, the guide, the Japanese getting-started page and the shop's redirect.
-const ENGLISH = /^(guide\/|privacy\.html$|terms\.html$|code-signing\.html$|getting-started-ja\.html$|shop\.html$)/;
+const ENGLISH = /^(guide\/|privacy\.html$|terms\.html$|android-members\.html$|code-signing\.html$|getting-started-ja\.html$|shop\.html$)/;
 const langs = fs.readdirSync(root).filter((d) => fs.existsSync(path.join(root, d, 'why.html')));
 expect('languages found', langs.length, 10);
 for (const lang of langs) {

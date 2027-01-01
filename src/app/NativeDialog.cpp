@@ -3,8 +3,10 @@
 #include "app/NativeDialog.h"
 
 #include "app/OpenUrl.h"
+#include "app/PickedFile.h"
 #include "app/Support.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -17,6 +19,10 @@
 #if defined(__ANDROID__) || defined(SF_IOS)
 #include <chrono>
 #include <vector>
+#endif
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#include <jni.h>
 #endif
 
 namespace sf::dialogs {
@@ -32,6 +38,7 @@ std::atomic<int> g_lastKind{int(Kind::None)};
 std::mutex g_mutex;
 std::string g_answer;
 bool g_haveAnswer = false;
+std::atomic<const char*> g_pickedNote{nullptr}; // (a constant text: takePickedNote)
 
 const char* kindName(Kind k) {
     switch (k) {
@@ -121,16 +128,78 @@ bool copyIn(const char* from, const std::filesystem::path& to) {
     bool ok = out != nullptr;
     char buf[1 << 16];
     for (size_t n; ok && (n = SDL_ReadIO(in, buf, sizeof buf)) > 0;) ok = SDL_WriteIO(out, buf, n) == n;
+    ok = ok && SDL_GetIOStatus(in) == SDL_IO_STATUS_EOF; // (0 bytes is also what a lost connection gives: half a cloud file is no file)
     SDL_CloseIO(in);
     if (out) ok = SDL_CloseIO(out) && ok;
     return ok;
 }
 
+// The name the offering app shows for the file ("" = it gives none): the address itself often has only a number.
+std::string shownNameOf(const char* uri) {
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return {};
+    std::string name;
+    jclass cls = env->GetObjectClass(activity);
+    jmethodID get = cls ? env->GetStaticMethodID(cls, "pickedName", "(Ljava/lang/String;)[B") : nullptr;
+    jstring juri = get ? env->NewStringUTF(uri) : nullptr;
+    auto answer = juri ? static_cast<jbyteArray>(env->CallStaticObjectMethod(cls, get, juri)) : nullptr;
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        answer = nullptr;
+    }
+    if (answer) {
+        name.resize(size_t(env->GetArrayLength(answer)));
+        env->GetByteArrayRegion(answer, 0, jsize(name.size()), reinterpret_cast<jbyte*>(name.data()));
+        env->DeleteLocalRef(answer);
+    }
+    if (juri) env->DeleteLocalRef(juri);
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    return name;
+}
+
 struct PickedCopy {
     SDL_DialogFileCallback callback;
     void* userdata;
-    std::string extension; // for a URI whose last part has no name ("document/12")
+    std::string patterns; // every ending the dialog opens ("obj;glb;*")
 };
+
+// One picked file into `dir` under a name that says its kind (PickedFile.h); "" = refused, with the reason for the app to show.
+std::string takeIn(const char* uri, const std::filesystem::path& dir, const std::string& patterns, const std::vector<std::string>& taken) {
+    std::error_code ec;
+    const std::filesystem::path incoming = dir / kPickedIncoming;
+    if (!copyIn(uri, incoming)) {
+        SDL_Log("Couldn't copy %s: %s", uri, SDL_GetError());
+        std::filesystem::remove(incoming, ec);
+        g_pickedNote = kPickedUnread;
+        return {};
+    }
+    std::vector<uint8_t> head(kPickedHeadBytes);
+    size_t got = 0;
+    if (SDL_IOStream* in = SDL_IOFromFile(incoming.string().c_str(), "rb")) {
+        got = SDL_ReadIO(in, head.data(), head.size());
+        SDL_CloseIO(in);
+    }
+    head.resize(got);
+    std::string shown = shownNameOf(uri);
+    if (shown.empty()) shown = fileNameOf(uri);
+    const PickedFile file = pickedFile(shown, head, uint64_t(std::filesystem::file_size(incoming, ec)), patterns);
+    if (file.refusal) {
+        SDL_Log("Picked file refused: %s", file.refusal);
+        std::filesystem::remove(incoming, ec);
+        g_pickedNote = file.refusal;
+        return {};
+    }
+    if (const KeptFile kept = keepPicked(incoming, dir, file.name, taken); !kept.path.empty()) {
+        if (kept.note) g_pickedNote = kept.note;
+        return kept.path;
+    }
+    SDL_Log("Couldn't keep the picked file %s", file.name.c_str());
+    std::filesystem::remove(incoming, ec);
+    g_pickedNote = kPickedUnread;
+    return {};
+}
 
 void SDLCALL copyPicked(void* userdata, const char* const* uris, int filter) {
     PickedCopy* p = static_cast<PickedCopy*>(userdata);
@@ -139,13 +208,8 @@ void SDLCALL copyPicked(void* userdata, const char* const* uris, int filter) {
         std::error_code ec;
         const std::filesystem::path dir = std::filesystem::path(SDL_GetAndroidInternalStoragePath()) / "Opened";
         std::filesystem::create_directories(dir, ec);
-        for (int i = 0; uris[i]; ++i) {
-            std::string name = fileNameOf(uris[i]);
-            if (name.find('.') == std::string::npos && !p->extension.empty()) name += "." + p->extension;
-            if (name.empty()) name = "picked";
-            if (copyIn(uris[i], dir / name)) local.push_back((dir / name).string());
-            else SDL_Log("Couldn't copy %s: %s", uris[i], SDL_GetError());
-        }
+        for (int i = 0; uris[i]; ++i)
+            if (std::string path = takeIn(uris[i], dir, p->patterns, local); !path.empty()) local.push_back(std::move(path));
     }
     std::vector<const char*> list;
     for (const std::string& l : local) list.push_back(l.c_str());
@@ -212,13 +276,17 @@ void answerNext(std::string path) {
 }
 
 int requested() { return g_requested; }
+void setPickedNote(const char* text) { g_pickedNote = text; }
+const char* takePickedNote() { return g_pickedNote.exchange(nullptr); }
 Kind lastKind() { return Kind(g_lastKind.load()); }
 
 void openFile(SDL_DialogFileCallback callback, void* userdata, SDL_Window* window, const SDL_DialogFileFilter* filters,
               int nfilters, const char* defaultLocation, bool allowMany, const char* title) {
     if (intercept(Kind::OpenFile, callback, userdata)) return;
 #ifdef __ANDROID__
-    auto* copy = new PickedCopy{callback, userdata, firstExtension(filters, nfilters)};
+    std::string patterns;
+    for (int i = 0; filters && i < nfilters; ++i) patterns += std::string(i ? ";" : "") + filters[i].pattern;
+    auto* copy = new PickedCopy{callback, userdata, std::move(patterns)};
     SDL_ShowOpenFileDialog(copyPicked, copy, window, filters, nfilters, nullptr, allowMany);
     (void)title;
     return;
