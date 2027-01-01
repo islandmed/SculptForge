@@ -327,6 +327,22 @@ TEST(screen_sculpt_a_press_on_a_coarse_surface_of_a_heavy_model_does_not_go_thro
     share = 4, rear = thin = 0, near = twice = three = false;
 }
 
+// (Nor is a model looked through twice that has no coarse surface: its points go along already, and a dab at an edge would be twice as dear for nothing.)
+TEST(screen_sculpt_an_even_models_points_are_not_taken_in_again_as_a_coarse_surfaces) {
+    for (const bool coarse : {false, true}) {
+        share = 1, rear = coarse ? 16 : 0, near = twice = three = false, thin = 0;
+        Waiting w(true, true, 360);
+        const auto now = std::make_shared<MeshNow>(w.m, false);
+        now->sparse = sparseOf(w.m);
+        float worst = 0.0f;
+        for (float x = w.edge - 40.0f; x < w.edge + 20.0f; x += 3.1f) worst = std::max(worst, w.apart(x, now, nullptr, 7.4f, 15.0f));
+        CHECK(worst < 0.15f);
+        CHECK(w.cells.times > 0);
+        CHECK((w.cells.sparse > 0) == coarse);
+    }
+    share = 4, rear = 0;
+}
+
 TEST(sparse_points_are_the_same_in_any_parts_and_on_any_number_of_threads_and_every_kind_gets_its_part) {
     rear = 40, three = true;
     const Mesh m = balls(true, 360);

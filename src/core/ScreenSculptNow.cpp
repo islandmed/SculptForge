@@ -38,7 +38,25 @@ struct ScreenSculpt::AtEdge {
         const size_t on = size_t(look.strokes());
         from = on == 0 ? 0 : on <= g.strokes.size() ? g.strokes[on - 1] : g.past.size();
         if (corners.strokes != look.strokes() || corners.of.size() > kCorners) corners.of.clear(), corners.strokes = look.strokes();
+        for (size_t i = from; i < g.past.size(); ++i) {
+            const OnMesh& d = g.past[i];
+            const float far = kReach * d.reach();
+            Ball& b = balls.emplace_back();
+            b.at = d.kernel.center, b.far = far * far;
+            if (g.images[i]) b.other = g.images[i]->inversePoint(d.kernel.center), b.twice = true;
+            b.across = d.kernel.viewFalloff; // (it reaches along the line of sight: no ball holds all it can touch)
+        }
     }
+    // Where a dab, and its image, can do anything to a point. Most points are in hardly any dab's: asked first, for they are many times as quick to ask as the dab.
+    struct Ball {
+        glm::vec3 at{0.0f}, other{0.0f};
+        float far = 0.0f; // squared
+        bool twice = false, across = false;
+        bool holds(const glm::vec3& x) const {
+            const glm::vec3 o = x - at, t = x - other;
+            return across || glm::dot(o, o) < far || (twice && glm::dot(t, t) < far);
+        }
+    };
     static Ground::Corners& kept(Ground& g) {
         if (!g.corners) g.corners = std::make_unique<Ground::Corners>();
         return *g.corners;
@@ -188,8 +206,17 @@ struct ScreenSculpt::AtEdge {
         s.edgeCells_.most = std::max(s.edgeCells_.most, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     }
     // The coarse surfaces' points into the same cells: those in the picture, of each kind so many that they stand kFine pixels apart, SparsePoints::kEach in all.
+    // (Not of a kind of which the points that go along stand no more than twice as far apart as the list's own would, nor of the next kind, where they again stand
+    // twice as far: an even model is all of that, and would be looked through twice.)
     void coarse(Ground::ByPixel& by, const glm::mat4& way) const {
         const SparsePoints& all = *now_.sparse;
+        int held = SparsePoints::kNone;
+        for (const SparsePoints::Kind& kind : all.kinds)
+            if (4.0 * double(by.who.size()) * double(kind.found) >= double(all.points) * double(kind.to - kind.from)) held = std::max(held, kind.wide);
+        std::vector<SparsePoints::Kind> kinds;
+        for (const SparsePoints::Kind& kind : all.kinds)
+            if (held == SparsePoints::kNone || kind.wide > held + 1) kinds.push_back(kind);
+        if (kinds.empty()) return;
         const size_t cells = size_t(by.wide) * size_t(by.high);
         std::vector<uint32_t> in(all.who.size());
         std::vector<glm::vec3> at(all.who.size());
@@ -199,8 +226,12 @@ struct ScreenSculpt::AtEdge {
             const float cx = std::floor((c.x / c.w * 0.5f + 0.5f) * float(s.v_.width) / kMost) + 1.0f, cy = std::floor((c.y / c.w * 0.5f + 0.5f) * float(s.v_.height) / kMost) + 1.0f;
             return c.w > 0.0f && cx >= 0.0f && cy >= 0.0f && cx < float(by.wide) && cy < float(by.high) ? uint32_t(cy) * uint32_t(by.wide) + uint32_t(cx) : uint32_t(cells);
         };
-        poolFor(all.who.size(), [&](size_t b, size_t e) {
-            for (size_t k = b; k < e; ++k) {
+        std::vector<uint32_t> ask;
+        for (const SparsePoints::Kind& kind : kinds)
+            for (uint32_t k = kind.from; k < kind.to; ++k) ask.push_back(k);
+        poolFor(ask.size(), [&](size_t b, size_t e) {
+            for (size_t n = b; n < e; ++n) {
+                const uint32_t k = ask[n];
                 at[k] = look.place(all.who[k]), in[k] = cell(at[k]);
                 if (in[k] < cells && dabs.reach(at[k])) at[k] = through(all.who[k]), in[k] = cell(at[k]);
             }
@@ -208,7 +239,7 @@ struct ScreenSculpt::AtEdge {
         const glm::vec3 eyeTo = glm::vec3(s.back_[3]);
         std::vector<size_t> wants;
         std::vector<float> apartPx, needs;
-        for (const SparsePoints::Kind& kind : all.kinds) {
+        for (const SparsePoints::Kind& kind : kinds) {
             size_t here = 0;
             double deep = 0.0;
             for (uint32_t k = kind.from; k < kind.to; ++k)
@@ -222,7 +253,7 @@ struct ScreenSculpt::AtEdge {
         s.edgeCells_.shortOf = 0.0f;
         for (size_t c = 0; c < gets.size(); ++c) {
             size_t left = gets[c];
-            for (uint32_t k = all.kinds[c].from; k < all.kinds[c].to && left; ++k)
+            for (uint32_t k = kinds[c].from; k < kinds[c].to && left; ++k)
                 if (in[k] < cells) took.push_back(k), --left;
             if (needs[c] > 1.001f || gets[c] < wants[c]) s.edgeCells_.shortOf = std::max(s.edgeCells_.shortOf, apartPx[c]);
         }
@@ -279,6 +310,10 @@ struct ScreenSculpt::AtEdge {
         for (size_t i = c.done; i < g.past.size(); ++i) {
             while (next < g.strokes.size() && g.strokes[next] <= i) p.from = Point{}.from, p.note = 0.0f, ++next;
             const OnMesh& d = g.past[i];
+            if (!balls[i - from].holds(p.x)) { // (it writes nothing there, but for where a brush with a rule found the point: OnMesh::remember())
+                if (d.rule && std::isnan(p.from.x)) p.from = p.x;
+                continue;
+            }
             const bool normals = d.rule && d.rule->normals;
             if (normals && !c.turned) p.normal = normal(v), c.turned = true; // (asked for only by a dab that reads it)
             const OnMesh::Image image{g.images[i].get(), p.weight}; // (held on this side is held for the image too)
@@ -454,6 +489,7 @@ struct ScreenSculpt::AtEdge {
     float brush = 0.0f;                    // its radius, px
     float nearest = 0.0f; // reached(): where the dabs' reach begins on the line
     size_t from = 0; // the first dab in g.past that isn't on the mesh
+    std::vector<Ball> balls; // of those from there on
     Ground::Corners& corners; // kept from dab to dab
 };
 
