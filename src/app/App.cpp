@@ -3855,6 +3855,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     if (drape_) finishDrape(true); // (PanelDrape.cpp: the stroke sculpts the kept result)
     if (strokeSculpt_ && !recipe && strokeBrush_ == BrushType::Cloth) prepareClothColliders(); // (PanelCloth.cpp)
     BrushAlpha::finishCreature(doc_.brushAlpha, true); // (picked a moment ago: the full alpha, never its tile)
+    meshReadOver(); // (its dabs go onto the mesh)
     if (!doc_.sculptor.beginStroke(doc_.mesh,
                                    !strokeSculpt_ ? std::string("Paint") : recipe ? recipe->name : brushLabel(strokeBrush_),
                                    strokeSculpt_ ? doc_.activeLayer : -1)) {
@@ -5113,7 +5114,10 @@ void App::syncScene() {
 }
 
 bool App::modelMayChange(bool byHand) {
-    if (drag_ != Drag::Stroke && !strokeInHand() && !strokesWaiting() && !solverBusy()) return true;
+    if (drag_ != Drag::Stroke && !strokeInHand() && !strokesWaiting() && !solverBusy()) {
+        if (byHand) meshReadOver();
+        return byHand || meshMayWrite(); // (nobody waits for what works by itself: it asks again)
+    }
     return byHand && settleStrokes();
 }
 

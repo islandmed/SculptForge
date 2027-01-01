@@ -702,9 +702,10 @@ void App::screenFirstTwinsTaken() {
 void App::screenFirstShow() {
     if (const char* v = pictureHoldOver_ ? nullptr : std::getenv("SF_PICTURE_HOLD")) { // (tests)
         int stages = 0, bit = 1;
-        for (const char* stage : {"moved", "packing", "packed", "back", "moving", "starts"}) stages |= std::strstr(v, stage) ? bit : 0, bit *= 2;
+        for (const char* stage : {"moved", "packing", "packed", "back", "moving", "starts", "right"}) stages |= std::strstr(v, stage) ? bit : 0, bit *= 2;
         pictureHold_ = stages;
     }
+    meshReadForTests();
     screenFirstGather();
     screenFirstTwins();
     const bool landing = afterLiftBusy(); // (also in the frame of the swap: the card copies the whole stroke there, and the scene drawn behind it made 34 ms of 25)
@@ -1120,7 +1121,7 @@ void App::screenFirstPump() {
     if (solver_ && solver_->done) commitSolverBatch();
     if (pictureStrokes_.front()->goesBack ? pictureStrokes_.front()->lay->wentBack : pictureStrokes_.front()->lay->laid) screenFirstDone();
     // (The next one waits until the card has this one: a second list of packed points beside the first would be up to 400 MB more.)
-    if (!pictureStrokes_.empty() && !afterLiftBusy()) screenFirstStart();
+    if (!pictureStrokes_.empty() && !afterLiftBusy() && meshMayWrite()) screenFirstStart();
 }
 
 void App::screenFirstDone() {
@@ -1237,6 +1238,7 @@ bool App::screenFirstUndoMoved(const std::shared_ptr<PictureStroke>& p) {
     if (pictureStrokes_.size() != 1) return late("others are laid before it");
     if (lay->stamp == 0) return late("the mesh had changes the renderer did not have, layers or a Micro level");
     if (afterLiftBusy()) return late("it is on its way to the card");
+    if (!meshReaders_.finishForUndo()) return meshReaders_.ask(double(SDL_GetTicksNS()) * 1e-9), late("the mesh is being read");
     int moves = PictureStroke::Moves;
     if (!lay->turn.compare_exchange_strong(moves, PictureStroke::Back)) {
         if (moves != PictureStroke::Laid) return late("it was not being laid");
@@ -1246,6 +1248,7 @@ bool App::screenFirstUndoMoved(const std::shared_ptr<PictureStroke>& p) {
         solver_->goBack = lay;
         solver_->start();
     }
+    solver_->meshRight.none(); // (the thread may be about to say that it is right)
     const auto place = std::make_shared<PictureStroke>(); // (what the next press asks of the one before it: the model is the same)
     place->goesBack = p, place->lay = lay, place->begun = true;
     place->label = p->label, place->lift = p->lift, place->press = p->press, place->copy = p->copy, place->covered = p->covered, place->coveredImage = p->coveredImage;
@@ -1513,6 +1516,7 @@ bool App::screenFirstFlush() {
     if (asyncStroke_ && !pictureStrokes_.empty()) solverWait();
     if (screenFirst_ != ScreenFirst::Off) screenFirstRelease();
     if (pictureStrokes_.empty()) return false;
+    meshReadOver();
     while (!pictureStrokes_.empty()) {
         PictureStroke& p = *pictureStrokes_.front();
         if (!p.begun) p.begun = doc_.sculptor.beginStroke(doc_.mesh, p.label, doc_.activeLayer);

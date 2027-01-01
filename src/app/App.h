@@ -27,6 +27,7 @@
 #include "app/PhoneSheet.h"
 #include "app/FirstLoad.h"
 #include "app/ShellGeometry.h"
+#include "app/MeshRight.h"
 #include "app/ToolFamilies.h"
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
@@ -713,6 +714,18 @@ private:
     std::shared_ptr<const QueuedView> queuedView(uint64_t number) const;
     std::deque<std::pair<uint64_t, std::shared_ptr<const QueuedView>>> queuedViews_; // from this dab on; a new one only where something changed
     std::unique_ptr<StrokeSolver> solver_;
+    // The mesh is right for a stroke before the graphics card has it (MeshRight.h). Frame loop only, all of these.
+    uint64_t strokeMeshRight() const; // Sculptor::strokeId() of the stroke being landed whose points, normals and tree are in the mesh; 0: none. Strokes may still wait behind it
+    bool meshRightSaid() const;       // (tests: the stroke thread's word alone)
+    bool meshHold(MeshReaders::Reader reader); // reads the mesh across frames from here on, until meshRelease() or the reader's finish(). False: somebody is writing
+    void meshRelease(const std::string& name) { meshReaders_.release(name); }
+    bool meshMayWrite();                              // false: somebody still reads; ask again next frame
+    void meshReadOver() { meshReaders_.finishAll(); } // nobody reads any more, now
+    MeshReaders meshReaders_;
+    std::atomic<bool> meshRightWanted_{false}; // somebody begins with it: the stroke thread wakes the frame loop then
+    void meshReadForTests(); // (tests: SF_MESH_READ, looked up once a frame: "stays" or "ends" holds the mesh as soon as it is right, until it says "no"; "ends": Undo may end it)
+    uint64_t meshReadHash_ = 0, meshReadStroke_ = 0;             // (... what it read there, and of which stroke)
+    int meshReads_ = 0, meshReadsAsked_ = 0, meshReadsFinished_ = 0; // (... how often it began, was asked to end, was ended)
     // Set on the solver thread while it places dabs, and seen there only (dabAt): the main thread may be placing the next stroke's on the picture.
     inline static thread_local const DabView* dabView_ = nullptr;
     bool asyncStroke_ = false;         // this stroke's dabs go to the solver thread
@@ -866,7 +879,8 @@ private:
     bool pressMayAskFrame();
     bool pictureBackDrawn_ = true; // a frame without the stroke that goes back has been drawn: a press can take its picture from it
     // (tests: SF_PICTURE_HOLD, looked up once a frame: the stages the laying thread waits in, a bit each: 1 "moved", 2 "packing", 3 "packed" until Undo wants the stroke
-    // back, 4 "back", 5 "moving", the mesh about to move, and 6 "starts", before any of it, until it is gone from there; and the one it is waiting in)
+    // back, 4 "back", 5 "moving", the mesh about to move, 6 "starts", before any of it, and 7 "right", about to say that
+    // the mesh is right, until it is gone from there; and the one it is waiting in)
     std::atomic<int> pictureHold_{0}, pictureStage_{0};
     bool pictureHoldOver_ = false; // (the script has failed: nothing is held any more)
     int pictureDabsAstray_ = 0; // (tests: dabs on the picture that saw what the stroke thread places its own with)

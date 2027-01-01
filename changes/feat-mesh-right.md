@@ -1,0 +1,6 @@
+---
+whats_new: none (nothing uses it yet)
+tour: none (no slide)
+---
+- App::strokeMeshRight: points, normals and tree of a stroke are on the mesh, said before its packing for the graphics card, and never once Undo has it (MeshRight.h).
+- App::meshHold / meshRelease: who only reads the mesh from then on. The next stroke is laid, and a command run, once that is over.
