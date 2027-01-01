@@ -7,12 +7,16 @@
 
 #include "core/Primitives.h"
 #include "core/ScreenSculpt.h"
+#include "core/Symmetry.h"
+#include "core/ThreadPool.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <memory>
 
 using namespace sf;
 
@@ -372,4 +376,151 @@ TEST(screen_sculpt_a_stroke_on_the_picture_keeps_what_its_dabs_make_of_a_point_a
                 CHECK(off == 0);
             }
         }
+}
+
+namespace {
+
+const SymCopy kAcross{glm::mat3(glm::vec3(-1.0f, 0.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 0.0f, 1.0f))};
+
+// Strokes on one picture of a ball, none laid before all are drawn.
+struct Chain {
+    Mesh m = makeQuadSphere(160, 2.0f);
+    ScreenSculpt::View v;
+    std::vector<float> depth = std::vector<float>(size_t(kWide) * kHigh, 1.0f);
+    std::shared_ptr<const ScreenSculpt::Twins> twins;
+    bool mirrored = false;
+    std::vector<std::unique_ptr<ScreenSculpt>> pics;
+
+    explicit Chain(bool mirror) : mirrored(mirror) {
+        m.clearDirty();
+        v.view = glm::lookAt(glm::vec3(0.0f, 0.0f, 4.0f), glm::vec3(0.0f), glm::vec3(0.0f, 1.0f, 0.0f));
+        v.proj = glm::perspective(0.62f, float(kWide) / float(kHigh), 0.1f, 10.0f), v.width = kWide, v.height = kHigh;
+        const glm::mat4 back = glm::inverse(v.proj * v.view);
+        for (int y = 0; y < kHigh; ++y)
+            for (int x = 0; x < kWide; ++x) {
+                const glm::vec4 b = back * glm::vec4((float(x) + 0.5f) / kWide * 2.0f - 1.0f, (float(y) + 0.5f) / kHigh * 2.0f - 1.0f, 1.0f, 1.0f);
+                const glm::vec3 o(0.0f, 0.0f, 4.0f), d = glm::normalize(glm::vec3(b) / b.w - o);
+                const float od = glm::dot(o, d), q = od * od - glm::dot(o, o) + 1.0f;
+                if (q < 0.0f) continue;
+                const glm::vec4 c = v.proj * v.view * glm::vec4(o + d * (-od - std::sqrt(q)), 1.0f);
+                depth[size_t(y) * kWide + size_t(x)] = c.z / c.w * 0.5f + 0.5f;
+            }
+        if (mirrored) twins = ScreenSculpt::twins(m, kAcross);
+    }
+    // A stroke on the picture as `before` left it (none: the first).
+    ScreenSculpt& next(const ScreenSculpt* before, bool mirror) {
+        pics.push_back(std::make_unique<ScreenSculpt>());
+        ScreenSculpt& pic = *pics.back();
+        if (before) pic.beginOn(*before);
+        else CHECK(pic.begin(v, depth));
+        if (mirror) CHECK(pic.mirror(kAcross));
+        else pic.roam();
+        if (!before) pic.ground(m, 1, nullptr, {}, false, {}, nullptr, twins.get());
+        return pic;
+    }
+    static void draw(ScreenSculpt& pic, size_t k, BrushType brush, float radius, const std::shared_ptr<const ScreenSculpt::Rule>& rule) {
+        for (int i = 0; i < 30; ++i) {
+            ScreenSculpt::Dab d;
+            d.x = kWide * 0.4f + 4.0f * float(i % 15), d.y = kHigh * 0.45f + 14.0f * float(k) + float(i % 3), d.radius = radius, d.strength = 1.0f, d.share = 0.5f;
+            d.brush = brush, d.rule = rule;
+            pic.dab(d);
+        }
+    }
+    // What the picture shows, place by place.
+    static std::vector<bool> shown(const ScreenSculpt& pic) {
+        std::vector<bool> out;
+        for (float y = 20.5f; y < float(kHigh); y += 13.0f)
+            for (float x = 20.5f; x < float(kWide); x += 11.0f) out.push_back(pic.shows(x, y));
+        return out;
+    }
+    std::vector<glm::vec3> lay(std::initializer_list<size_t> which) const {
+        Mesh done = m;
+        ScreenSculpt::Scratch scratch;
+        scratch.twins = twins.get();
+        for (const size_t k : which) {
+            std::vector<uint32_t> points;
+            std::vector<glm::vec3> moves;
+            pics[k]->lay(done, scratch, points, moves);
+            CHECK(!points.empty());
+            for (size_t i = 0; i < points.size(); ++i) done.positions[points[i]] += moves[i];
+            done.recomputeAllNormals();
+        }
+        return done.positions;
+    }
+};
+
+bool sameBits(const std::vector<glm::vec3>& a, const std::vector<glm::vec3>& b) { return a.size() == b.size() && std::memcmp(a.data(), b.data(), a.size() * sizeof a[0]) == 0; }
+
+struct HandOn {
+    const bool was = ScreenSculpt::handOn;
+    explicit HandOn(bool on) { ScreenSculpt::handOn = on; }
+    ~HandOn() { ScreenSculpt::handOn = was; }
+};
+
+} // namespace
+
+// A stroke takes the grid of the one before instead of replaying every earlier dab: the same points to the bit, on any number of threads, and the same mesh
+// with all the strokes laid after they were drawn (the stroke that gave its grid away is still waiting to be laid).
+TEST(screen_sculpt_a_grid_handed_on_is_a_fresh_one_to_the_bit) {
+    const auto rule = std::make_shared<const Leaning>();
+    for (const bool mirrored : {false, true})
+        for (const int kind : {0, 1, 2}) // Clay, Standard, a rule that reads the normal
+            for (const float radius : {40.0f, 130.0f}) {
+                const BrushType brush = kind == 0 ? BrushType::Clay : BrushType::Standard;
+                std::vector<glm::vec3> fresh;
+                std::vector<std::vector<bool>> freshShown;
+                for (const int threads : {0, 1, 2, 8}) { // 0: none handed on
+                    const HandOn hand(threads != 0);
+                    ThreadPool pool(static_cast<unsigned>(std::max(threads, 1)));
+                    const PoolInstead instead(pool);
+                    Chain c(mirrored);
+                    std::vector<std::vector<bool>> shown;
+                    for (size_t k = 0; k < 4; ++k) {
+                        ScreenSculpt& pic = c.next(k ? c.pics[k - 1].get() : nullptr, mirrored);
+                        Chain::draw(pic, k, brush, radius, kind == 2 ? rule : nullptr);
+                        CHECK(pic.handedGrid() == (k > 0 && threads != 0));
+                        CHECK(pic.gridOff() == 0);
+                        shown.push_back(Chain::shown(pic));
+                    }
+                    for (size_t k = 0; k < 3; ++k) CHECK(Chain::shown(*c.pics[k]) == shown[k]); // (asked again, its grid gone: as before)
+                    const std::vector<glm::vec3> laid = c.lay({0, 1, 2, 3});
+                    if (threads == 0) fresh = laid, freshShown = shown;
+                    else CHECK(sameBits(laid, fresh) && shown == freshShown);
+                }
+            }
+}
+
+// A stroke taken back after it took the grid: the one before is drawn on again, asked about first or not.
+TEST(screen_sculpt_a_stroke_taken_back_leaves_the_one_before_as_it_was) {
+    for (const bool mirrored : {false, true})
+        for (const bool asked : {false, true}) {
+            std::vector<glm::vec3> fresh;
+            for (const bool on : {false, true}) {
+                const HandOn hand(on);
+                Chain c(mirrored);
+                Chain::draw(c.next(nullptr, mirrored), 0, BrushType::Clay, 60.0f, nullptr);
+                Chain::draw(c.next(c.pics[0].get(), mirrored), 1, BrushType::Clay, 60.0f, nullptr);
+                const std::vector<bool> shown = Chain::shown(*c.pics[1]);
+                Chain::draw(c.next(c.pics[1].get(), mirrored), 2, BrushType::Clay, 60.0f, nullptr);
+                c.pics.pop_back(); // (taken back)
+                if (asked) CHECK(Chain::shown(*c.pics[1]) == shown);
+                ScreenSculpt& again = c.next(c.pics[1].get(), mirrored);
+                Chain::draw(again, 3, BrushType::Clay, 60.0f, nullptr);
+                CHECK(again.handedGrid() == (on && asked) && again.gridOff() == 0);
+                const std::vector<glm::vec3> laid = c.lay({0, 1, 2});
+                if (!on) fresh = laid;
+                else CHECK(sameBits(laid, fresh));
+            }
+        }
+}
+
+TEST(screen_sculpt_a_grid_is_not_handed_to_another_brush_or_mirror) {
+    const HandOn hand(true);
+    for (const int other : {0, 1}) {
+        Chain c(true);
+        Chain::draw(c.next(nullptr, other == 0), 0, BrushType::Clay, 60.0f, nullptr);
+        ScreenSculpt& pic = c.next(c.pics[0].get(), true);
+        Chain::draw(pic, 1, BrushType::Clay, other == 1 ? 61.0f : 60.0f, nullptr);
+        CHECK(pic.handedGrid() == false && pic.gridOff() == 0);
+    }
 }

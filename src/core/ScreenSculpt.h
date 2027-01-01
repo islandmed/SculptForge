@@ -328,6 +328,7 @@ public:
     std::vector<Stroke> strokes() const;
     // (tests) How many points this stroke has at hand are not, to the bit, what the dabs of strokes() make of them from the start: place or direction.
     size_t gridOff() const;
+    bool handedGrid() const; // (tests) this stroke's grid is the one the stroke before left
     // What a frame has to draw: the dabs since the last call, in order. With `twice` each moves a point by offset(p, image, ...): its own move and its image's,
     // both from where the point lay before this dab.
     struct News {
@@ -695,9 +696,16 @@ private:
     struct Grid;
     glm::vec3 seenAt(const glm::vec3& p) const; // toPicture(), after roam(); x far outside when behind the eye
     int stepOfGrid() const;
-    void layGrid(float r);                          // for a brush of r pixels, at the first dab
+    void layGrid(float r) const;                    // for a brush of r pixels, at the first dab
+    // The grid goes on to the stroke after: it has every point as this one's dabs left it, and that one would replay them all to get there. Taken at beginOn(),
+    // kept beside (spare_) and taken into use at the first dab, if it is the grid that dab would lay: same brush size, same mirror. The stroke it came from lays
+    // one again if it is ever asked, its own dabs in it (carried_ of them, its brush carriedR_).
+    mutable std::shared_ptr<Grid> spare_;
+    mutable size_t carried_ = 0;
+    mutable float carriedR_ = 0.0f;
     Rect blocksOf(float x0, float y0, float x1, float y1) const;
     void know(const Rect& blocks) const;
+    static float gridRadius(const Grid& g);
     Rect ballBox(const glm::vec3& middle, float r) const; // the blocks whose points a ball on the model can reach
     bool roamingDab(const Dab& asked, Laid* only = nullptr); // only: worked out and not laid
     glm::vec3 touched(const glm::vec3& center, float r, const glm::vec3& viewDir); // where the pen touches: the surface around its line of sight, as onMesh() has it
@@ -711,7 +719,7 @@ private:
     SymCopy copy_;
     std::shared_ptr<const SymCopy> imageOf_; // the same, for Ground::images
     glm::mat4 vp_{1.0f};
-    std::shared_ptr<Grid> grid_;
+    mutable std::shared_ptr<Grid> grid_;
     std::vector<Stroke> earlier_; // the strokes before this one on the same picture
     size_t handed_ = 0; // takeNews(): the dabs it has given
     Rect reached_[2];   // ... and the pixels of those it hasn't
@@ -722,6 +730,7 @@ private:
     float aside_ = 0.0f;          // the farthest a point has gone across the picture, pixels
 public:
     static inline float trySteps = 40.0f;                 // (measuring only: grid points along the brush's radius, at least)
+    static inline bool handOn = true;                     // (tests: off, every stroke lays its grid from the first drawing)
 };
 
 } // namespace sf

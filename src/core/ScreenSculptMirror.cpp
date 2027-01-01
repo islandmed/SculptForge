@@ -57,6 +57,10 @@ struct ScreenSculpt::Grid {
         std::unique_ptr<Point[]> rest; // kind 2: all its pixels', the first one's unused
     };
     int step = 1, nx = 0, ny = 0, tx = 0;
+    float r = 0.0f; // the brush it was laid for, and the mirror of the stroke that laid it
+    bool twice = false, handed = false;
+    SymCopy copy;
+    std::vector<uint8_t> stale; // tiles of a handed grid whose points still have the last stroke's `start` and `note`
     std::vector<std::unique_ptr<Block[]>> tiles;
     std::vector<Stroke> earlier; // the strokes before this one on the same picture
 
@@ -92,6 +96,10 @@ bool ScreenSculpt::mirror(const SymCopy& copy) {
     }
     return twice_ = true;
 }
+
+float ScreenSculpt::gridRadius(const Grid& g) { return g.r; }
+
+bool ScreenSculpt::handedGrid() const { return grid_ && grid_->handed; }
 
 std::vector<ScreenSculpt::Stroke> ScreenSculpt::strokes() const {
     std::vector<Stroke> all = earlier_;
@@ -146,8 +154,20 @@ void ScreenSculpt::know(const Rect& r) const {
     Grid& g = *grid_;
     const int w = v_.width, h = v_.height, s = g.step;
     for (int ty = r.y0 / kTile; ty * kTile < r.y1; ++ty)
-        for (int tx = r.x0 / kTile; tx * kTile < r.x1; ++tx)
-            if (auto& t = g.tiles[size_t(ty) * size_t(g.tx) + size_t(tx)]; !t) t = std::make_unique<Grid::Block[]>(size_t(kTile * kTile));
+        for (int tx = r.x0 / kTile; tx * kTile < r.x1; ++tx) {
+            const size_t i = size_t(ty) * size_t(g.tx) + size_t(tx);
+            if (auto& t = g.tiles[i]; !t) {
+                t = std::make_unique<Grid::Block[]>(size_t(kTile * kTile));
+            } else if (i < g.stale.size() && std::exchange(g.stale[i], uint8_t(0))) {
+                poolFor(size_t(kTile * kTile), [&](size_t from, size_t to) {
+                    const auto fresh = [](Grid::Point& p) { p.start = Point{}.from, p.note = 0.0f; };
+                    for (size_t k = from; k < to; ++k) {
+                        fresh(t[k].first);
+                        for (int j = 0; t[k].rest && j < s * s; ++j) fresh(t[k].rest[size_t(j)]);
+                    }
+                }, 32);
+            }
+        }
     const auto start = [&](int x, int y) { return z0_[size_t(y) * size_t(w) + size_t(x)]; };
     const float handed = glm::determinant(glm::mat3(back_)) < 0.0f ? -1.0f : 1.0f; // (a mirrored model)
     const auto look = [&](Grid::Point& p, int x, int y, float stands) {
@@ -169,6 +189,11 @@ void ScreenSculpt::know(const Rect& r) const {
                 if (d.carry(q, std::exp2(2.0f * std::clamp(d.kernel.focal, -1.0f, 1.0f)), glm::vec3(0.0f), st.twice ? &image : nullptr)) p.state = 2;
             p.at = q.x, p.n = q.normal;
         }
+        const OnMesh::Image own{&copy_, p.takes};
+        Point q{p.at, Point{}.from, p.n, p.takes};
+        for (size_t i = 0; i < carried_; ++i)
+            if (laid_[i].mesh.carry(q, std::exp2(2.0f * std::clamp(laid_[i].mesh.kernel.focal, -1.0f, 1.0f)), glm::vec3(0.0f), twice_ ? &own : nullptr)) p.state = 2;
+        p.at = q.x, p.n = q.normal;
         p.start = Point{}.from; // (Clay's memory: none yet in this stroke)
         if (p.state == 2) p.now = seenAt(p.at) - glm::vec3(0.5f, 0.5f, 0.0f);
     };
@@ -208,10 +233,18 @@ ScreenSculpt::Rect ScreenSculpt::blocksOf(float x0, float y0, float x1, float y1
     return {cut(x0, grid_->nx), cut(y0, grid_->ny), cut(x1 + s, grid_->nx), cut(y1 + s, grid_->ny)};
 }
 
-void ScreenSculpt::layGrid(float r) {
+void ScreenSculpt::layGrid(float r) const {
     if (grid_) return;
+    if (std::shared_ptr<Grid> had = std::move(spare_); had && had->r == r && had->twice == twice_ && (!twice_ || (had->copy.m == copy_.m && had->copy.pivot == copy_.pivot && had->copy.offset == copy_.offset))) {
+        grid_ = std::move(had);
+        grid_->handed = true;
+        grid_->stale.assign(grid_->tiles.size(), 0);
+        for (size_t i = 0; i < grid_->tiles.size(); ++i) grid_->stale[i] = grid_->tiles[i] != nullptr;
+        return;
+    }
     grid_ = std::make_shared<Grid>();
     Grid& g = *grid_;
+    g.r = r, g.twice = twice_, g.copy = copy_;
     g.step = std::clamp(int(r / trySteps + 0.1f), 1, kMostApart);
     g.nx = (v_.width + g.step - 1) / g.step, g.ny = (v_.height + g.step - 1) / g.step;
     g.tx = (g.nx + kTile - 1) / kTile;

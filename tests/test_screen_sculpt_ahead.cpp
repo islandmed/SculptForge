@@ -977,3 +977,51 @@ TEST(picture_memory_short_the_pen_is_given_no_newer_pages) {
     CHECK(p == s->points && m == s->moves);
     worker.rest(s.get());
 }
+
+// The stroke before is laid ahead beside the pen while the next one takes its grid (ScreenSculpt::beginOn()): the same lay to the bit as without.
+TEST(screen_sculpt_a_stroke_is_laid_ahead_the_same_while_its_grid_is_handed_on) {
+    const Ball ball;
+    const bool was = ScreenSculpt::handOn;
+    const auto dab = [](int stroke, int i, BrushType brush) {
+        const float t = float(i) / 59.0f;
+        ScreenSculpt::Dab d;
+        d.radius = 60.0f, d.strength = 0.5f, d.brush = brush;
+        d.x = kSize * (0.5f + 0.1f * std::sin(9.0f * t)), d.y = kSize * (0.38f + 0.1f * float(stroke) + 0.15f * t);
+        return d;
+    };
+    LayAheadWorker worker(2);
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        Mesh first;
+        for (const bool on : {false, true}) {
+            ScreenSculpt::handOn = on;
+            Mesh mesh = ball.mesh;
+            ScreenSculpt::Scratch scratch;
+            ScreenSculpt a, b;
+            CHECK(a.begin(ball.v, ball.depth));
+            a.roam();
+            a.ground(mesh, 1);
+            for (int i = 0; i < 60; ++i) CHECK(a.dab(dab(0, i, brush)));
+            const auto held = std::make_shared<int>(0);
+            LayAheadWorker::Stroke w;
+            w.held = held, w.mesh = &mesh, w.scratch = scratch, w.shows = true;
+            CHECK(worker.begin(w));
+            worker.feed(held.get(), a.onMesh(nullptr, nullptr));
+            b.beginOn(a), b.roam();
+            for (int i = 0; i < 60; ++i) CHECK(b.dab(dab(1, i, brush)));
+            CHECK(b.handedGrid() == on && b.gridOff() == 0);
+            LayAhead* const laid = worker.take(held.get());
+            for (ScreenSculpt* pic : {&a, &b}) {
+                std::vector<uint32_t> points;
+                std::vector<glm::vec3> moves;
+                pic->lay(mesh, scratch, points, moves, pic == &a ? laid : nullptr);
+                CHECK(!points.empty());
+                for (size_t i = 0; i < points.size(); ++i) mesh.positions[points[i]] += moves[i];
+                mesh.recomputeAllNormals();
+            }
+            worker.rest(held.get());
+            if (!on) first = mesh;
+            else CHECK(std::memcmp(mesh.positions.data(), first.positions.data(), first.positions.size() * sizeof first.positions[0]) == 0);
+        }
+    }
+    ScreenSculpt::handOn = was;
+}
