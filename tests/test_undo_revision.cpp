@@ -19,8 +19,11 @@ namespace {
 void pushStep(Document& d) {
     UndoRecord r;
     r.label = "Move";
-    r.mesh = std::make_unique<Mesh>(d.mesh);
-    for (auto& p : d.mesh.positions) p.x += 0.1f;
+    // (the points that moved, as a stroke keeps them: a step with a whole mesh isn't written to the history file)
+    for (uint32_t i = 0; i < d.mesh.positions.size(); ++i) {
+        r.positions.add(i, d.mesh.positions[i]);
+        d.mesh.positions[i].x += 0.1f;
+    }
     d.undo.push(std::move(r));
 }
 
@@ -76,6 +79,7 @@ TEST(undo_revision_history_file_leaves_the_project_saved) {
     t->sync(d);
     CHECK(saveProject(path, d, err));
     CHECK(saveHistorySidecar(d, path, &err));
+    CHECK(std::filesystem::exists(historySidecarPath(path)));
     Document e;
     CHECK(loadProject(path, e, err));
     CHECK(!e.dirty());
