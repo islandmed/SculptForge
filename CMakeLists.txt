@@ -1444,10 +1444,10 @@ if(SCULPTFORGE_BUILD_TESTS)
   list(APPEND own_entry --skip mesh_ray_from_what_is_laid_beside_the_mesh_is_the_same_to_the_bit)
   add_test(NAME sculptforge_tests_ray_from_what_is_laid COMMAND sculptforge_tests mesh_ray_from_what_is_laid_beside_the_mesh_is_the_same_to_the_bit)
   set_tests_properties(sculptforge_tests_ray_from_what_is_laid PROPERTIES COST 900 TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
-  # Quad Remesh at low targets on the filled head: 331 and 337 s on Windows against 31 and 47 s on Linux (12-31), most of its share there, so beside it.
+  # Quad Remesh at low targets on the filled head: 19 s alone on Windows, but 331 and 337 s with three other tests beside it (12-31), so an entry of its own with nothing beside it.
   list(APPEND own_entry --skip quad_remesh_invariant_low_target_clean_shell_filled_head)
   add_test(NAME sculptforge_tests_low_target_filled_head COMMAND sculptforge_tests quad_remesh_invariant_low_target_clean_shell_filled_head)
-  set_tests_properties(sculptforge_tests_low_target_filled_head PROPERTIES COST 1000 TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
+  set_tests_properties(sculptforge_tests_low_target_filled_head PROPERTIES RUN_SERIAL TRUE TIMEOUT 600 FAIL_REGULAR_EXPRESSION "\n0 tests," ENVIRONMENT "SF_TEST_AREA=") # (renamed: red, not empty)
   foreach(k RANGE ${last_shard})
     set(shard_tmp ${CMAKE_CURRENT_BINARY_DIR}/test-tmp/shard${k})
     file(MAKE_DIRECTORY ${shard_tmp})
