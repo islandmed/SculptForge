@@ -2030,6 +2030,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ci_t0_notes COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_notes.py --self-test)
     add_test(NAME test_impact COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/impacted.py --self-test)
     add_test(NAME test_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/run.py --self-test)
+    # Its part that mostly waits (4 s at a time), apart so that each stays under the 20 s budget; the same script, so picked with it.
+    add_test(NAME test_run_waits COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/run.py --self-test-waits)
     # Areas (tests/areas.map, docs/testing-flow.md): the picker's self-test, and every test in exactly one area.
     add_test(NAME test_affected COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/affected.py --self-test)
     add_test(NAME test_areas COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/check_areas.py

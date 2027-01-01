@@ -590,10 +590,15 @@ def run_tests(argv=None):
                     help="write the tests that passed only on the rerun, and the red ones, here (JSON; tools/ci/second_tries.py)")
     ap.add_argument("--time-limit", type=float, default=0, help="seconds --remeasure may take (0 = no limit)")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--self-test-waits", action="store_true", help="the part of the self-test that mostly waits (ctest: test_run_waits)")
     ap.add_argument("ctest_args", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()
+    if a.self_test_waits:
+        self_test_two_steps()
+        print("run.py self-test of the waits passed")
+        return 0
     if a.remeasure:
         return run_remeasure(a.remeasure, a.time_limit, a.budget_warnings)
     if a.remeasure_later and os.path.exists(a.remeasure_later):
@@ -1195,7 +1200,6 @@ def self_test():
         assert timeouts(junit) == {"sculptforge_tests_1of2": "spin", "ui_y": ""}
         open(os.path.join(d, "slow.txt"), "w").write("# x\nui_bake 40 smaller mesh\nsculptforge_tests: lion 50.5 nightly\n")
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
-    self_test_two_steps()
     self_test_second_tries()
     self_test_cases()
     self_test_crashes()

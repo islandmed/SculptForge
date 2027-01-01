@@ -521,7 +521,8 @@ def self_test():
         os.makedirs(os.path.join(root, "tools/guide"))
         os.makedirs(os.path.join(root, "tests/ui/data"))
         os.makedirs(b)
-        for p in ("tools/guide/build_site.py", "tools/guide/lib.py", "tests/ui/micro_levels.sfui", "tests/ui/bake.sfui"):
+        os.makedirs(os.path.join(root, "tools/test"))
+        for p in ("tools/guide/build_site.py", "tools/guide/lib.py", "tools/test/run.py", "tests/ui/micro_levels.sfui", "tests/ui/bake.sfui"):
             open(os.path.join(root, p), "w").write("env F $SCRIPT_DIR/data/feed.json\n" if "bake" in p else "")
         open(os.path.join(root, "tests/ui/data/feed.json"), "w").write("{}")
         # Tests that read website/ files (retro 79): a named read, a prefix read whose url is in a header, scripts.
@@ -559,7 +560,8 @@ def self_test():
                  T("ui_bench", app, "--bench", labels=["ui", "nightly"]),
                  T("ui_shell_layout", app), T("marks", "python3", root + "/tools/check_marks.py"),
                  T("guide_site", "python3", root + "/tools/guide/build_site.py", "--check"),
-                 T("release_notes_fragments", "python3", "x.py"),
+                 T("release_notes_fragments", "python3", "x.py"), T("test_run", "python3", root + "/tools/test/run.py", "--self-test"),
+                 T("test_run_waits", "python3", root + "/tools/test/run.py", "--self-test-waits"),
                  T("sculptforge_tests_nightly_voxel", os.path.join(b, "sculptforge_tests"), "--nightly", "voxel", labels=["nightly_area"]),
                  T("sculptforge_tests_nightly_dyntopo", os.path.join(b, "sculptforge_tests"), "--nightly", "dyntopo", labels=["nightly_area"])]
         r = lambda *f: impacted(root, b, list(f), graph=g, tests=tests, history=False)
@@ -574,6 +576,7 @@ def self_test():
         assert r("tests/ui/bake.sfui") == "^(marks|ui_bake)$", r("tests/ui/bake.sfui")
         assert r("tests/ui/data/feed.json") == "^(marks|ui_bake)$"
         assert r("tools/guide/lib.py") == "^(guide_site|marks)$", r("tools/guide/lib.py")
+        assert r("tools/test/run.py") == "^(marks|test_run|test_run_waits)$", r("tools/test/run.py")  # (both halves, or one drops out of sight)
         # a nightly test only through its area: a Voxel change runs the real-model voxel nightlies, a Mesh change does not
         assert "sculptforge_tests_nightly_voxel" in r0("src/core/Voxel.cpp"), r0("src/core/Voxel.cpp")
         assert "sculptforge_tests_nightly_dyntopo" in r0("src/core/Dyntopo.cpp"), r0("src/core/Dyntopo.cpp")
