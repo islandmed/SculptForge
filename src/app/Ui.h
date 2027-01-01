@@ -159,6 +159,10 @@ bool HoverAnimating();
 // null. For a press before ImGui's next frame: its hover is a frame behind, and the press of a pointer that jumps
 // there (a pen landing, a tap, a click in the same batch of events as the move) must not reach the canvas (#161).
 const char* FloatingWindowAt(ImVec2 p);
+// A pen without hover (an Apple Pencil on most iPads) lifts from a panel and lands on the model with its motion and its touch in
+// one frame: ImGui still says the pointer is over that panel, and the press would be the panel's. Called with the press, before
+// anything asks: where no window is under the pen, none is hovered. An open pop-up goes on wanting the mouse (its own rules).
+void PenLandedAt(ImVec2 p);
 // The window being drawn (call right after its Begin) goes just above the shell's frames and strips and under every floating
 // window (a card, a panel, the User Guide): a strip over the canvas (the Timeline) must never cover a window's header, whichever
 // of them was made, shown or clicked last (ImGui puts a new or clicked window on top of the list).
