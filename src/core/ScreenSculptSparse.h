@@ -7,17 +7,11 @@
 
 #include "core/Mesh.h"
 
-#include <atomic>
-#include <condition_variable>
 #include <cstdint>
 #include <memory>
-#include <mutex>
-#include <thread>
 #include <vector>
 
 namespace sf {
-
-class ThreadPool;
 
 struct SparsePoints {
     static constexpr size_t kEach = size_t(1) << 16, kAll = 3 * kEach; // points: of one kind, of all
@@ -40,43 +34,34 @@ struct SparsePoints {
     static std::vector<size_t> shared(const std::vector<size_t>& wants, size_t most);
 };
 
-// Finds them on a thread of its own. Nobody says beforehand that he changes a mesh, so it is read only while the thread that owns it does nothing: between open() and
-// close(), a small part at a time.
+// Finds them a part at a time, each time the thread that owns the mesh has a moment for it. Every point is looked at once for a mesh's triangles; strokes in between don't
+// matter. For the same mesh the same ones, whatever the parts and the threads.
 class SparseSearch {
 public:
-    explicit SparseSearch(int threads);
+    SparseSearch();
     ~SparseSearch();
-    SparseSearch(const SparseSearch&) = delete;
-    SparseSearch& operator=(const SparseSearch&) = delete;
-
-    // All of these from the thread that owns the mesh. begin(): for these triangles, from the start; whatever was searched or found before is dropped.
-    void begin(const Mesh& mesh);
-    void drop();
     // Searching for, or having, the mesh's as it is.
     bool of(const Mesh& mesh) const;
-    // From here on the mesh stands still (not if its triangles are others by now: nothing is read then) ...
-    void open(const Mesh& mesh);
-    // ... until here: back when nothing is read any more, well under a tenth of a millisecond.
-    void close();
-    std::shared_ptr<const SparsePoints> made() const; // null: not yet
-    double longestWait() const { return waited_; }    // ms, of one close()
+    void begin(const Mesh& mesh); // for these triangles, from the start; whatever was searched or found before is dropped
+    // On for about so many ms and not longer, as far as the parts before tell. True: that was all (not if its triangles are others by now: nothing is read then).
+    bool step(const Mesh& mesh, double ms);
+    const std::shared_ptr<const SparsePoints>& made() const { return made_; } // null: not yet
+    struct Figures {
+        size_t steps = 0;
+        double ms = 0.0, most = 0.0; // in all, and of one step
+    };
+    const Figures& figures() const { return figures_; }
 
 private:
     struct Work;
-    void run(int threads);
-    mutable std::mutex mutex_; // of all below
-    std::condition_variable wake_;
+    void look(const Mesh& mesh);
+    void finish();
+    std::unique_ptr<Work> work_; // (only while it searches)
     const Mesh* mesh_ = nullptr;
     uint64_t stamp_ = 0;
     size_t points_ = 0;
-    bool anew_ = false, over_ = false;
     std::shared_ptr<const SparsePoints> made_;
-    double waited_ = 0.0;
-    // Odd: the mesh rests. Whoever reads a piece of it says so first (readers_) and then looks whether it is still the rest he was called for: close() waits for those
-    // in a piece and for nobody to wake up.
-    std::atomic<uint64_t> gate_{0};
-    std::atomic<int> readers_{0};
-    std::thread thread_; // (last: it uses the others)
+    Figures figures_;
 };
 
 } // namespace sf

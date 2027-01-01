@@ -555,63 +555,55 @@ void App::screenFirstForget() {
     pictureSpare_.reset(), screenDepth_ = {}, pictureGoneAt_ = 0.0;
 }
 
-// As the gathering below: only while the mesh is this thread's, and not while it waits for the renderer.
-void App::screenFirstSparse() {
+void App::screenFirstSparse(bool looks) {
     const Mesh& mesh = doc_.mesh;
     if (!screenFirstOn() || mesh.vertexCount() < heavyFrom()) {
         if (pictureSparse_) pictureSparse_.reset(), PictureMemory::shared().has(PictureMemory::Kind::Sparse, 0);
         return;
     }
-    if (!pictureStrokes_.empty() || (solver_ && solver_->busy()) || mesh.trianglesDirty() || mesh.triangleStamp == 0) return;
-    if (!pictureSparse_) pictureSparse_ = std::make_unique<SparseSearch>(std::max(1, ThreadPool::shared().threads() / 2));
-    if (pictureSparse_->of(mesh)) {
-        if (const auto made = pictureSparse_->made(); made && made->stamp != std::exchange(pictureSparseSaid_, made->stamp)) {
-            PictureMemory::shared().has(PictureMemory::Kind::Sparse, made->who.capacity() * sizeof(uint32_t));
-            SDL_Log("picture stroke: the coarse surfaces found in %.0f ms beside the frames, %zu points of %zu kinds kept; a frame waited %.2f ms for it at most", made->ms, made->who.size(), made->kinds.size(), pictureSparse_->longestWait());
-        }
-        return;
-    }
-    PictureMemory::shared().has(PictureMemory::Kind::Sparse, 0);
-    pictureSparse_->begin(mesh);
+    // (While strokes are laid the mesh is the solver thread's.)
+    const bool up = drag_ == Drag::None || drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom || drag_ == Drag::Roll || drag_ == Drag::NavWidget;
+    if (!up || screenFirst_ != ScreenFirst::Off || picture_ || !pictureStrokes_.empty() || (solver_ && solver_->busy()) || strokeDraining() || doc_.sculptor.strokeActive()) return;
+    if (mesh.trianglesDirty() || mesh.triangleStamp == 0 || !mesh.hasRings()) return;
+    if (!pictureSparse_) pictureSparse_ = std::make_unique<SparseSearch>();
+    if (!pictureSparse_->of(mesh)) PictureMemory::shared().has(PictureMemory::Kind::Sparse, 0), pictureSparse_->begin(mesh);
+    if (!looks || pictureSparse_->made()) return;
+    if (!pictureSparse_->step(mesh, 1.5)) return redrawIn(0.0);
+    const SparsePoints& made = *pictureSparse_->made();
+    const SparseSearch::Figures& f = pictureSparse_->figures();
+    PictureMemory::shared().has(PictureMemory::Kind::Sparse, made.who.capacity() * sizeof(uint32_t));
+    SDL_Log("picture stroke: the coarse surfaces found in %.0f ms, %zu points of %zu kinds kept; in %zu frames, %.1f ms in all, %.2f in one at most", made.ms, made.who.size(), made.kinds.size(), f.steps, f.ms, f.most);
 }
 
-App::MeshRests::MeshRests(App& a) : app(a) {
-    // (A stroke on its way onto the mesh is another thread's writing.)
-    if (!app.pictureSparse_ || !app.pictureStrokes_.empty() || (app.solver_ && app.solver_->busy())) return;
-    app.pictureSparse_->open(app.doc_.mesh);
-}
-
-void App::meshWakes() {
-    if (pictureSparse_) pictureSparse_->close(); // (closed already: nothing happens)
-}
-
-void App::screenFirstGather() {
+bool App::screenFirstGather() {
     const Mesh& mesh = doc_.mesh;
     if (!screenFirstOn() || mesh.vertexCount() < heavyFrom()) {
         if (pictureTaken_.each) pictureTaken_ = {};
         pictureTakenAll_ = false;
-        return;
+        return false;
     }
     // (While strokes are laid the mesh is the solver thread's: not even a look at its marks. While their picture stands the next stroke goes on from it and
     // needs none, and the frames have the last one's work.)
-    if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || (solver_ && solver_->busy()) || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive()) return;
+    if (screenFirst_ != ScreenFirst::Off || picture_ || pictureRest_ || !pictureStrokes_.empty() || (solver_ && solver_->busy()) || drag_ != Drag::None || strokeDraining() || doc_.sculptor.strokeActive()) return false;
     if (!pictureTaken_.holds(mesh, groundEach(mesh))) {
         pictureTaken_ = {}, pictureTakenAll_ = false;
-        if (mesh.dirty() || mesh.facesDirty || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return; // (not with the renderer yet)
+        if (mesh.dirty() || mesh.facesDirty || mesh.changeStamp == 0 || mesh.normals.size() != mesh.vertexCount()) return false; // (not with the renderer yet)
     }
     // (Whatever the brush: what a stroke is made of is set at its press, so after a Smooth it is still the Smooth's.)
-    if ((pictureTakenAll_ && doc_.sculptor.shellsKnown(mesh)) || paintMode_ || screenFirstRefusal(true)) return;
+    if ((pictureTakenAll_ && doc_.sculptor.shellsKnown(mesh)) || paintMode_ || screenFirstRefusal(true)) return false;
     if (!pictureTakenAll_) {
         if (pictureTaken_.each == 0) pictureTaken_.start(mesh, groundEach(mesh));
         pictureTakenAll_ = pictureTaken_.take(mesh, size_t(1) << (pictureTaken_.held ? 16 : 17)); // (some 2 ms)
-        return redrawIn(0.0);
+        redrawIn(0.0);
+        return true;
     }
     // Then the model's connected pieces, which a press needs too and which are found once for these triangles: some 2 ms a frame as well.
-    if (mesh.dirty()) return;
+    if (mesh.dirty()) return false;
     const Uint64 t0 = SDL_GetTicksNS();
     bool all = false;
     while (!(all = doc_.sculptor.shellsAhead(mesh, size_t(1) << 19)) && msSince(t0) < 2.0) {}
     if (!all) redrawIn(0.0);
+    return !all; // (done: nobody else asks for the next frame)
 }
 
 bool App::screenFirstDab(float x, float y, float pressure, float share) {
@@ -726,8 +718,7 @@ void App::screenFirstShow() {
         for (const char* stage : {"moved", "packing", "packed", "back", "moving", "starts"}) stages |= std::strstr(v, stage) ? bit : 0, bit *= 2;
         pictureHold_ = stages;
     }
-    screenFirstSparse();
-    screenFirstGather();
+    screenFirstSparse(!screenFirstGather());
     screenFirstTwins();
     const bool landing = afterLiftBusy(); // (also in the frame of the swap: the card copies the whole stroke there, and the scene drawn behind it made 34 ms of 25)
     afterLiftStep();

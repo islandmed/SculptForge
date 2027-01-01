@@ -8,12 +8,15 @@
 #include "core/ScreenSculptNow.h"
 #include "core/Stroke.h"
 #include "core/Symmetry.h"
+#include "core/ThreadPool.h"
 #include "TestHarness.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <atomic>
 #include <cmath>
+#include <map>
+#include <set>
 #include <thread>
 
 using namespace sf;
@@ -293,10 +296,10 @@ TEST(screen_sculpt_a_press_on_a_coarse_surface_a_waiting_stroke_laid_free_does_n
 }
 
 namespace {
-std::shared_ptr<const SparsePoints> sparseOf(const Mesh& m, int threads = 2) {
-    SparseSearch search(threads);
+std::shared_ptr<const SparsePoints> sparseOf(const Mesh& m, double ms = 1e9) {
+    SparseSearch search;
     search.begin(m);
-    while (!search.made()) search.open(m), std::this_thread::yield();
+    while (!search.step(m, ms)) {}
     return search.made();
 }
 } // namespace
@@ -324,12 +327,16 @@ TEST(screen_sculpt_a_press_on_a_coarse_surface_of_a_heavy_model_does_not_go_thro
     share = 4, rear = thin = 0, near = twice = three = false;
 }
 
-TEST(sparse_points_are_the_same_on_any_number_of_threads_and_every_kind_gets_its_part) {
+TEST(sparse_points_are_the_same_in_any_parts_and_on_any_number_of_threads_and_every_kind_gets_its_part) {
     rear = 40, three = true;
     const Mesh m = balls(true, 360);
     rear = 0, three = false;
-    const auto one = sparseOf(m, 1), many = sparseOf(m, 5);
-    CHECK(one->who == many->who);
+    const auto one = sparseOf(m), parts = sparseOf(m, 0.01);
+    CHECK(one->who == parts->who);
+    {
+        const PoolInline alone;
+        CHECK(one->who == sparseOf(m)->who);
+    }
     CHECK(one->who.size() <= SparsePoints::kAll);
     CHECK(one->fits(m));
     size_t found = 0;
@@ -343,46 +350,43 @@ TEST(sparse_points_are_the_same_on_any_number_of_threads_and_every_kind_gets_its
 }
 
 // The mesh is its owner's again as soon as close() is back, whatever he does to it then; other triangles, and old ones brought back, are searched anew.
-TEST(sparse_points_are_read_only_while_the_mesh_rests_and_never_outlive_its_triangles) {
+TEST(sparse_points_of_a_heavy_mesh_are_the_smallest_of_each_kind) { // (more of one kind than there is room for while it looks)
+    const Mesh m = makeQuadSphere(420, 1.4f);
+    const auto made = sparseOf(m, 0.5);
+    std::map<int, size_t> all;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) ++all[SparsePoints::apart(m, v)];
+    CHECK(m.vertexCount() > 4 * SparsePoints::kEach && made->kinds.size() == all.size());
+    std::set<uint32_t> once(made->who.begin(), made->who.end());
+    CHECK(once.size() == made->who.size());
+    std::vector<size_t> wants;
+    for (const SparsePoints::Kind& kind : made->kinds) CHECK(kind.found == all[kind.wide]), wants.push_back(std::min(kind.found, SparsePoints::kEach));
+    const std::vector<size_t> gets = SparsePoints::shared(wants, SparsePoints::kAll);
+    for (size_t k = 0; k < gets.size(); ++k) CHECK(made->kinds[k].to - made->kinds[k].from == gets[k]);
+}
+TEST(sparse_points_go_on_over_strokes_and_never_outlive_their_triangles) {
     Mesh m = makeQuadSphere(300, 1.4f);
     m.clearDirty();
     const Mesh before = m;
-    SparseSearch search(3);
+    SparseSearch search;
+    CHECK(!search.of(m) && !search.step(m, 1.0)); // (nobody has begun: nothing is read)
     search.begin(m);
-    for (int i = 0; i < 200; ++i) {
-        search.open(m);
-        std::this_thread::sleep_for(std::chrono::microseconds(50));
-        search.close();
-        for (size_t v = size_t(i); v < m.positions.size(); v += 97) m.positions[v] *= 1.0001f; // (a race here is the thread checker's to find)
-    }
-    while (!search.made()) search.open(m), std::this_thread::yield();
-    search.close();
-    CHECK(search.of(m) && search.made()->fits(m));
-    std::printf("  its owner waited %.3f ms at most\n", search.longestWait());
-    search.begin(m); // (whoever is called inside the wait closes it, writes, and the wait closes it once more)
-    for (int i = 0; i < 50; ++i) {
-        search.open(m), std::this_thread::sleep_for(std::chrono::microseconds(50)), search.close();
-        for (size_t v = size_t(i); v < m.positions.size(); v += 97) m.positions[v] *= 1.0001f;
-        search.close();
-        for (size_t v = size_t(i); v < m.positions.size(); v += 97) m.positions[v] *= 0.9999f;
-    }
+    size_t steps = 0;
+    for (; !search.step(m, 0.01); ++steps)
+        for (size_t v = steps % 97; v < m.positions.size(); v += 97) m.positions[v] *= 1.00001f;
+    CHECK(steps > 10 && search.of(m) && search.made()->fits(m));
     search.begin(m); // (and changed in the middle of it)
-    search.open(m), std::this_thread::sleep_for(std::chrono::microseconds(100)), search.close();
-    CHECK(!search.made());
+    CHECK(!search.step(m, 0.01));
     m = makeQuadSphere(20, 1.4f), m.clearDirty();
-    CHECK(!search.of(m));
-    search.open(m); // (nobody has begun for these: nothing is read)
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    CHECK(!search.made());
+    CHECK(!search.of(m) && !search.step(m, 1e9) && !search.made());
     search.begin(m);
-    while (!search.made()) search.open(m), std::this_thread::yield();
+    while (!search.step(m, 1.0)) {}
     const auto small = search.made();
     CHECK(small->fits(m) && small->points == m.vertexCount());
     m = before, m.topologyDirty = true, m.clearDirty(); // (as an undo brings them back)
     CHECK(!small->fits(m) && !search.of(m));
     search.begin(m);
     CHECK(!search.made());
-    while (!search.made()) search.open(m), std::this_thread::yield();
+    while (!search.step(m, 1.0)) {}
     CHECK(search.made()->fits(m));
 }
 

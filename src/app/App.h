@@ -910,18 +910,12 @@ private:
     ScreenSculpt::Dab screenFirstBrush(const ScreenSculpt& pic, float x, float y);
     void screenFirstGround();
     static bool screenFirstTakes(BrushType b); // the picture has this brush: the one place that says so
-    void screenFirstGather();        // its points, a part each frame while nothing else goes on, so the press needn't read them
+    bool screenFirstGather();        // its points, a part each frame while nothing else goes on, so the press needn't read them. True: this frame has read some
     ScreenSculpt::Taken pictureTaken_;
-    // The model's coarse surfaces, for the pen at an edge: found by a thread that reads the mesh while this one sleeps (MeshRests). Made for these triangles, kept over strokes.
+    // The model's coarse surfaces, for the pen at an edge: a part each frame that does nothing else for the next press, turning the view too, but none with the pen down.
+    // Made for these triangles, kept over strokes.
     std::unique_ptr<SparseSearch> pictureSparse_;
-    uint64_t pictureSparseSaid_ = 0; // the triangles it was logged for
-    void screenFirstSparse(); // begun for a model that has none
-    struct MeshRests { // round a call in which this thread does nothing but wait
-        explicit MeshRests(App& app);
-        ~MeshRests() { app.meshWakes(); }
-        App& app;
-    };
-    void meshWakes(); // it may change again. Also for whoever is called inside such a wait and does more than leave a note (lifecycleWatch)
+    void screenFirstSparse(bool looks); // false: only begun, this frame has read enough
     bool pictureTakenAll_ = false;
     size_t pictureBegins_ = 0; // the picture taken at rest that a stroke begins on in the next frame (screenFirstNear)
     size_t pictureEmpty_ = 0;  // the one that shows nothing of the model: not looked through again

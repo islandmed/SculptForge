@@ -4,6 +4,7 @@
 #include "core/ThreadPool.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <numeric>
@@ -12,7 +13,8 @@
 namespace sf {
 namespace {
 constexpr int kLow = -149, kKinds = 128 - kLow; // every power of two a float has
-constexpr size_t kPiece = 1 << 8, kGo = 1 << 19; // points a thread looks at before it looks whether the mesh still rests (some hundredths of a millisecond); at most in one go
+constexpr size_t kPiece = 1 << 12, kGo = 1 << 15; // points of a block, and looked at in one go (some tenths of a millisecond)
+constexpr size_t kRoom = 3 * SparsePoints::kEach;  // of one kind, until the half of them goes
 
 // Every number has one of its own, with no pattern left of a mesh's rows.
 uint32_t scattered(uint32_t v) {
@@ -38,140 +40,115 @@ std::vector<size_t> SparsePoints::shared(const std::vector<size_t>& wants, size_
 }
 
 struct SparseSearch::Work {
-    // Of each kind those with the smallest scattered numbers: the same ones whoever looks first.
+    // Of each kind those with the smallest scattered numbers: the same ones whoever looks first. Too many: those in the upper half of the numbers go. (Of three times
+    // as many as are wanted always more than enough stay.)
     struct Some {
         size_t found = 0;
-        uint32_t below = ~0u; // none above it is among the smallest
-        std::vector<uint32_t> who;
-        void take(uint32_t v) {
-            if (scattered(v) > below) return;
-            who.push_back(v);
-            if (who.size() >= 2 * SparsePoints::kEach) cut(SparsePoints::kEach);
-        }
-        void cut(size_t to) {
-            const auto less = [](uint32_t a, uint32_t b) { return scattered(a) < scattered(b); };
-            if (who.size() > to) {
-                std::nth_element(who.begin(), who.begin() + std::ptrdiff_t(to), who.end(), less);
-                below = scattered(who[to]), who.resize(to);
-            }
-        }
+        uint32_t below = ~0u;      // no greater number is kept
+        std::vector<uint64_t> who; // (the scattered number, the point's own)
     };
     std::vector<Some> kinds = std::vector<Some>(size_t(kKinds));
-    std::vector<int16_t> seen; // of the points looked at in this go
+    struct Block {
+        std::array<uint32_t, size_t(kKinds)> found;
+        std::vector<std::pair<int, uint64_t>> who;
+    };
+    std::vector<Block> blocks = std::vector<Block>(kGo / kPiece);
     size_t next = 0;
+    int sorted = 0; // so many kinds are in order
     std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();
 };
 
-SparseSearch::SparseSearch(int threads) : thread_([this, threads] { run(threads); }) {}
-
-SparseSearch::~SparseSearch() {
-    {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        over_ = true;
-    }
-    wake_.notify_all();
-    thread_.join();
-}
-
-void SparseSearch::begin(const Mesh& mesh) {
-    close();
-    const std::lock_guard<std::mutex> lock(mutex_);
-    mesh_ = &mesh, stamp_ = mesh.triangleStamp, points_ = mesh.vertexCount(), anew_ = true, made_.reset(), waited_ = 0.0;
-}
-
-void SparseSearch::drop() {
-    close();
-    const std::lock_guard<std::mutex> lock(mutex_);
-    mesh_ = nullptr, stamp_ = 0, made_.reset();
-}
+SparseSearch::SparseSearch() = default;
+SparseSearch::~SparseSearch() = default;
 
 bool SparseSearch::of(const Mesh& mesh) const {
-    const std::lock_guard<std::mutex> lock(mutex_);
     return mesh_ == &mesh && stamp_ != 0 && stamp_ == mesh.triangleStamp && points_ == mesh.vertexCount() && !mesh.trianglesDirty();
 }
 
-void SparseSearch::open(const Mesh& mesh) {
-    if (!of(mesh)) return;
-    {
-        const std::lock_guard<std::mutex> lock(mutex_);
-        if (made_) return;
-        if (gate_.load() % 2 == 0) ++gate_;
-    }
-    wake_.notify_all();
+void SparseSearch::begin(const Mesh& mesh) {
+    mesh_ = &mesh, stamp_ = mesh.triangleStamp, points_ = mesh.vertexCount(), made_.reset(), figures_ = {};
+    work_ = std::make_unique<Work>();
 }
 
-void SparseSearch::close() {
-    if (gate_.load() % 2 == 0) return;
-    ++gate_;
-    if (readers_.load() == 0) return;
+bool SparseSearch::step(const Mesh& mesh, double ms) {
+    if (!of(mesh)) return false;
+    if (made_) return true;
     const auto t0 = std::chrono::steady_clock::now();
-    while (readers_.load() != 0) std::this_thread::yield();
-    waited_ = std::max(waited_, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-}
-
-std::shared_ptr<const SparsePoints> SparseSearch::made() const {
-    const std::lock_guard<std::mutex> lock(mutex_);
-    return made_;
-}
-
-void SparseSearch::run(int threads) {
-    ThreadPool pool(std::max(1, threads)); // (not below the others: whoever waits in close() would wait for them all)
-    Work work;
-    work.seen.resize(kGo);
-    std::unique_lock<std::mutex> lock(mutex_);
-    for (;;) {
-        wake_.wait(lock, [&] { return over_ || (mesh_ && gate_.load() % 2 && !made_); });
-        if (over_) return;
-        if (std::exchange(anew_, false)) work = Work{}, work.seen.resize(kGo);
-        const Mesh& mesh = *mesh_;
-        const size_t n = points_, from = work.next, most = std::min(n - from, kGo), pieces = (most + kPiece - 1) / kPiece;
-        const uint64_t stamp = stamp_, rest = gate_.load();
-        lock.unlock();
-        if (rest % 2 == 0) { // (over again already)
-            lock.lock();
-            continue;
-        }
-        std::atomic<size_t> taken{0}; // (in a row, and whoever takes one does it: those taken are done, without a gap)
-        pool.run(size_t(pool.threads()), [&](size_t) {
-            for (bool more = true; more;) {
-                ++readers_;
-                more = gate_.load() == rest;
-                if (const size_t piece = more ? taken.fetch_add(1) : pieces; piece < pieces) {
-                    const size_t b = piece * kPiece, e = std::min(most, b + kPiece);
-                    for (size_t i = b; i < e; ++i) work.seen[i] = int16_t(SparsePoints::apart(mesh, uint32_t(from + i)));
-                } else more = false;
-                --readers_;
-            }
-        });
-        const size_t to = from + std::min(most, taken.load() * kPiece);
-        for (size_t v = from; v < to; ++v)
-            if (const int wide = work.seen[v - from]; wide != SparsePoints::kNone) {
-                Work::Some& kind = work.kinds[size_t(wide - kLow)];
-                ++kind.found, kind.take(uint32_t(v));
-            }
-        work.next = to;
-        std::shared_ptr<SparsePoints> all;
-        if (to == n) {
-            all = std::make_shared<SparsePoints>();
-            std::vector<size_t> wants;
-            for (Work::Some& kind : work.kinds) kind.cut(SparsePoints::kEach), wants.push_back(kind.who.size());
-            const std::vector<size_t> gets = SparsePoints::shared(wants, SparsePoints::kAll);
-            all->who.reserve(std::accumulate(gets.begin(), gets.end(), size_t(0)));
-            for (size_t k = 0; k < gets.size(); ++k) {
-                std::vector<uint32_t>& who = work.kinds[k].who;
-                if (who.empty()) continue;
-                std::sort(who.begin(), who.end(), [](uint32_t a, uint32_t b) { return scattered(a) < scattered(b); });
-                const uint32_t at = uint32_t(all->who.size());
-                all->who.insert(all->who.end(), who.begin(), who.begin() + std::ptrdiff_t(gets[k]));
-                all->kinds.push_back({int(k) + kLow, work.kinds[k].found, at, uint32_t(all->who.size())});
-            }
-            all->stamp = stamp, all->points = n;
-            all->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - work.began).count();
-            work = Work{}; // (nothing is kept while nobody searches)
-        }
-        lock.lock();
-        if (all && !anew_ && mesh_ && stamp_ == stamp) made_ = std::move(all);
+    const auto spent = [&] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(); };
+    double dearest = 0.0;
+    for (double before = 0.0; !made_ && before + dearest < ms;) {
+        if (work_->next < points_) look(mesh);
+        else finish();
+        const double now = spent();
+        dearest = std::max(dearest, now - before), before = now;
     }
+    ++figures_.steps, figures_.ms += spent(), figures_.most = std::max(figures_.most, spent());
+    return made_ != nullptr;
+}
+
+void SparseSearch::look(const Mesh& mesh) {
+    Work& w = *work_;
+    const size_t from = w.next, n = std::min(points_ - from, kGo);
+    poolFor(n, [&](size_t b, size_t e) {
+        Work::Block& block = w.blocks[b / kPiece];
+        block.found.fill(0), block.who.clear();
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t v = uint32_t(from + i);
+            const int wide = SparsePoints::apart(mesh, v);
+            if (wide == SparsePoints::kNone) continue;
+            const int kind = wide - kLow;
+            ++block.found[size_t(kind)];
+            if (const uint32_t at = scattered(v); at <= w.kinds[size_t(kind)].below) block.who.emplace_back(kind, uint64_t(at) << 32 | v);
+        }
+    }, kPiece);
+    for (size_t b = 0; b * kPiece < n; ++b) {
+        for (size_t k = 0; k < size_t(kKinds); ++k) w.kinds[k].found += w.blocks[b].found[k];
+        for (const auto& [kind, one] : w.blocks[b].who) w.kinds[size_t(kind)].who.push_back(one);
+    }
+    for (Work::Some& kind : w.kinds)
+        if (kind.who.size() >= kRoom) {
+            kind.below /= 2;
+            std::erase_if(kind.who, [&](uint64_t one) { return uint32_t(one >> 32) > kind.below; });
+        }
+    w.next = from + n;
+}
+
+// Once every point has been looked at: one kind after another put in order, then all into one list.
+void SparseSearch::finish() {
+    Work& w = *work_;
+    while (w.sorted < kKinds && w.kinds[size_t(w.sorted)].who.empty()) ++w.sorted;
+    if (w.sorted < kKinds) {
+        Work::Some& kind = w.kinds[size_t(w.sorted++)];
+        // (The numbers lie evenly over all there are up to `below`: shared out by size first, then each share by itself.)
+        constexpr size_t kShares = 64;
+        const uint64_t wide = uint64_t(kind.below) / kShares + 1;
+        std::array<size_t, kShares + 1> ends{};
+        const auto share = [&](uint64_t one) { return size_t((one >> 32) / wide); };
+        for (const uint64_t one : kind.who) ++ends[share(one) + 1];
+        for (size_t s = 1; s <= kShares; ++s) ends[s] += ends[s - 1];
+        std::vector<uint64_t> in(kind.who.size());
+        std::array<size_t, kShares + 1> next = ends;
+        for (const uint64_t one : kind.who) in[next[share(one)]++] = one;
+        poolFor(kShares, [&](size_t b, size_t e) {
+            for (size_t s = b; s < e; ++s) std::sort(in.begin() + std::ptrdiff_t(ends[s]), in.begin() + std::ptrdiff_t(ends[s + 1]));
+        }, 4);
+        in.resize(std::min(in.size(), SparsePoints::kEach)), kind.who = std::move(in);
+        return;
+    }
+    std::vector<size_t> wants;
+    for (const Work::Some& kind : w.kinds) wants.push_back(kind.who.size());
+    const std::vector<size_t> gets = SparsePoints::shared(wants, SparsePoints::kAll);
+    auto all = std::make_shared<SparsePoints>();
+    all->who.reserve(std::accumulate(gets.begin(), gets.end(), size_t(0)));
+    for (size_t k = 0; k < gets.size(); ++k) {
+        if (gets[k] == 0) continue;
+        const uint32_t at = uint32_t(all->who.size());
+        for (size_t i = 0; i < gets[k]; ++i) all->who.push_back(uint32_t(w.kinds[k].who[i]));
+        all->kinds.push_back({int(k) + kLow, w.kinds[k].found, at, uint32_t(all->who.size())});
+    }
+    all->stamp = stamp_, all->points = points_;
+    all->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - w.began).count();
+    made_ = std::move(all), work_.reset();
 }
 
 } // namespace sf
