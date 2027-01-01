@@ -1071,7 +1071,7 @@ buckle the fabric along each curve, so the folds run parallel to it, the way a p
 **Tool > Cloth > Fold guides** with the cloth Part active:
 
 - **Fold Guides** (the brush button): drag on the cloth to draw a curve (teal, to tell it from the amber Quad Remesh
-  guides). A curve that ends where it started becomes a loop. Symmetry mirrors it; <kbd>Alt</kbd>+click a curve deletes
+  guides). A curve that ends on its start, where a green mark shows, becomes a loop. Symmetry mirrors it; <kbd>Alt</kbd>+click a curve deletes
   it; pick any brush, or press <kbd>Esc</kbd>, to sculpt again. **Delete Last** and **Clear** remove curves.
 - **Fold strength**: how firmly the cloth folds along the curves. 0 ignores them; 100 pre-creases the fabric there.
   Stiff fabric (Leather) needs more than Silk.

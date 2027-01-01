@@ -49,6 +49,9 @@ size_t faceCount(const Mesh& m) { return m.triangleCount() - m.quadCount(); }
 
 int symmetryAxis(const Symmetry& s) { return s.y && !s.x ? 1 : s.z && !s.x && !s.y ? 2 : 0; }
 
+constexpr float kGuideErasePx = 12.0f; // the eraser's radius
+constexpr float kGuideJoinPx = 10.0f; // a curve that starts or ends this near the end of another joins it
+
 bool ctrlHeld(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; }
 
 // Distance from p to the segment ab, on screen.
@@ -96,6 +99,11 @@ void App::registerRetopoUiActions() {
     add("geometry.qremesh_guides_delete_last", "Delete Last", kQRemeshPath,
         [this] { runCommand("qremesh_guide_delete_last"); }, [this] { return doc_.qremeshGuides.size() > foldGuideCount(doc_.qremeshGuides); },
         "Delete the last Quad Remesh guide curve drawn (with its mirror copies).", "qremesh_guide_delete_last");
+    add("geometry.qremesh_guides_to_edges", "Push to Edges", kQRemeshPath,
+        [this] { runCommand("qremesh_guides_to_edges", {{"reach", 0.1 * double(retopo_.edgeReach)}, {"angle", double(retopo_.edgeAngle)}}); },
+        [this] { return doc_.qremeshGuides.size() > foldGuideCount(doc_.qremeshGuides); },
+        "Move every Quad Remesh guide onto the hard edges and creases beside it, as far away as Reach says. Parts of a guide "
+        "with no edge near stay where they are.", "qremesh_guides_to_edges");
     add("geometry.qremesh_guides_clear", "Clear", kQRemeshPath, [this] { runCommand("qremesh_guides_clear"); },
         [this] { return doc_.qremeshGuides.size() > foldGuideCount(doc_.qremeshGuides); },
         "Delete every Quad Remesh guide curve of this Part.", "qremesh_guides_clear");
@@ -1226,6 +1234,7 @@ void App::drawQRemeshReport() {
 
 void App::drawQRemeshGuideControls() {
     const ImGuiStyle& style = ImGui::GetStyle();
+    const float x0 = ImGui::GetCursorPosX(); // line start, inside the section indent
     const float full = ImGui::GetContentRegionAvail().x;
     const float half = (full - style.ItemSpacing.x) * 0.5f;
     tray::GroupLabel(*this, "Guides");
@@ -1237,6 +1246,43 @@ void App::drawQRemeshGuideControls() {
     const size_t curves = doc_.qremeshGuides.size() - foldGuideCount(doc_.qremeshGuides);
     if (curves == 0) ImGui::TextDisabled("%s", tr("no curves"));
     else ImGui::TextDisabled(tr("%zu curves (%zu loops)"), curves, loops);
+    if (ui::Checkbox("Wrap Rings##qrings", &retopo_.wrapRings) && retopo_.wrapRings && (!guidesMode_ || guidesFold_)) setGuidesMode(true);
+    ui::HelpText("Wrap Rings", nullptr,
+                 "The Quad Remesh Guides brush wraps rings all the way round an arm, a leg or a finger. Click: one ring square to "
+                 "the limb. Drag across the limb: the ring tilts along your stroke. Drag up or down the limb: it tips towards you or "
+                 "away. Shift+drag along the limb: a row of evenly spaced rings.",
+                 kQRemeshPath);
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::SetCursorPosX(x0 + half + style.ItemSpacing.x);
+    ImGui::SetNextItemWidth(-1);
+    ImGui::BeginDisabled(!retopo_.wrapRings);
+    tray::SliderInt("##qringcount", &retopo_.rings, 1, 24, "Rings %d");
+    ImGui::EndDisabled();
+    ui::HelpText("Rings", nullptr, "How many rings a Shift+drag along a limb makes, from where it starts to where it ends.", kQRemeshPath);
+    ui::Checkbox("Snap to Edges##qsnap", &retopo_.snapEdges);
+    ui::HelpText("Snap to Edges", nullptr,
+                 "Guides you draw or drag settle exactly on a hard edge or crease that runs beside them.", kQRemeshPath);
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::SetCursorPosX(x0 + half + style.ItemSpacing.x);
+    ImGui::SetNextItemWidth(-1);
+    tray::SliderInt("##qedgereach", &retopo_.edgeReach, 1, 50, "Reach %d");
+    ui::HelpText("Reach", nullptr, "How far from a guide Snap to Edges and Push to Edges look for a hard edge: 10 is a hundredth of the Part's size.",
+                 kQRemeshPath);
+    ui::ActionButton(*this, "geometry.qremesh_guides_to_edges", ImVec2(half, 0));
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1);
+    tray::SliderInt("##qedgeangle", &retopo_.edgeAngle, 5, 85, "Angle %d");
+    ui::HelpText("Angle", nullptr,
+                 "How sharply the surface must turn to count as a hard edge for Snap to Edges and Push to Edges, in degrees. Low "
+                 "also finds soft creases, high only crisp edges, as on armor (a box has 90).",
+                 kQRemeshPath);
+    ImGui::SetNextItemWidth(-1);
+    tray::SliderInt("##qfalloff", &retopo_.guideFalloff, 1, 100, "Falloff %d");
+    ui::HelpText("Falloff", nullptr,
+                 "Ctrl+drag a point of a guide to pull it over the model. Falloff is how much of the guide follows: low pulls out a "
+                 "V, 100 moves the whole guide. The mouse wheel changes it while you hold Ctrl over a guide. "
+                 "Shift+drag along a guide relaxes it, just as far.",
+                 kQRemeshPath);
     ui::ActionButton(*this, "geometry.qremesh_guides_delete_last", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "geometry.qremesh_guides_clear", ImVec2(-1, 0));
@@ -1253,6 +1299,8 @@ std::string App::leaveGuides() {
     if (!guidesMode_) return "";
     guidesMode_ = false;
     guidePath_.clear();
+    ringPreview_.clear();
+    guideHot_ = false;
     return guidesFold_ ? "Fold Guides" : "Quad Remesh Guides";
 }
 
@@ -1261,13 +1309,14 @@ void App::setGuidesMode(bool on, bool fold) {
     guidesMode_ = on;
     guidesFold_ = on && fold;
     guidePath_.clear();
+    ringPreview_.clear();
     if (on) {
         guidesFrom_ = {brush_, doc_.activeBrush, paintMode_};
         if (gizmoActive()) setGizmoMode(GizmoMode::Off);
         status_ = fold ? "Fold Guides: drag on the cloth to draw a curve the Cloth brush and Drape fold along (end where you "
                          "started for a loop); Alt+click a curve deletes it"
                        : "Quad Remesh Guides: drag on the model to draw a curve for Quad Remesh to follow (end where you started "
-                         "for a loop); Alt+click a curve deletes it";
+                         "for a loop); Ctrl+drag a curve pulls it, Shift+drag relaxes it, Alt+drag erases, Alt+click deletes it";
     } else {
         status_ = "Draw";
     }
@@ -1281,25 +1330,30 @@ void App::syncGuidesMode() {
         setGuidesMode(false);
 }
 
-int App::guideAt(float x, float y) const {
+int App::guideAt(float x, float y, size_t* point, bool front) const {
     int best = -1;
     float bestD = 10.0f * uiScale_;
     for (size_t g = 0; g < doc_.qremeshGuides.size(); ++g) {
         const QRemeshGuide& guide = doc_.qremeshGuides[g];
         if (guide.fold != guidesFold_) continue; // (the brush picks its own kind)
         const size_t n = guide.points.size();
+        const std::vector<uint8_t>* seen =
+            front && g < guideVisible_.size() && guideVisible_[g].size() == n ? &guideVisible_[g] : nullptr;
         ImVec2 prev;
         bool havePrev = false;
         for (size_t i = 0; i <= n; ++i) {
             if (i == n && !guide.closed) break;
             ImVec2 p;
-            if (!partProject(guide.points[i % n], p)) {
+            if (!partProject(guide.points[i % n], p) || (seen && !(*seen)[i % n])) {
                 havePrev = false;
                 continue;
             }
             if (havePrev) {
                 const float d = segmentDistance(ImVec2(x, y), prev, p);
-                if (d < bestD) bestD = d, best = int(g);
+                if (d < bestD) {
+                    bestD = d, best = int(g);
+                    if (point) *point = std::hypot(x - p.x, y - p.y) < std::hypot(x - prev.x, y - prev.y) ? i % n : i - 1;
+                }
             }
             prev = p;
             havePrev = true;
@@ -1309,28 +1363,391 @@ int App::guideAt(float x, float y) const {
 }
 
 bool App::guideMouseDown(float x, float y, SDL_Keymod mod) {
-    if (!guidesMode_ || ctrlHeld(mod) || (mod & SDL_KMOD_SHIFT)) return false; // Ctrl masks, Shift smooths as usual
-    if (mod & SDL_KMOD_ALT) { // delete the curve under the cursor (and its mirror copies)
+    // Shift on a guide relaxes it (beside them it has its usual job).
+    if (guidesMode_ && (mod & SDL_KMOD_SHIFT) && !ctrlHeld(mod) && !(mod & SDL_KMOD_ALT) && previewLod_ < 0 && guideAt(x, y, nullptr, true) >= 0) {
+        guidePath_.clear();
+        guideRelax_ = {};
+        guideRelax_.on = true;
+        guideRelax_.due = 4.0f; // a click does this much; holding or dragging goes on
+        guidePointer_[0] = x;
+        guidePointer_[1] = y;
+        drag_ = Drag::Guide;
+        return true;
+    }
+    // Ctrl beside the guides masks and Shift smooths as usual; with Wrap Rings Shift+drag is a row of rings.
+    if (!guidesMode_ || ctrlHeld(mod) || ((mod & SDL_KMOD_SHIFT) && (!ringsOn() || (mod & SDL_KMOD_ALT)))) return false;
+    if (mod & SDL_KMOD_ALT) { // a click deletes the curve under the cursor, a drag rubs out what it goes over
+        RayHit hit;
         const int g = guideAt(x, y);
-        if (g < 0) return false;
-        const uint32_t stroke = doc_.qremeshGuides[size_t(g)].stroke;
-        auto& guides = doc_.qremeshGuides;
-        guides.erase(std::remove_if(guides.begin(), guides.end(), [&](const QRemeshGuide& q) { return q.stroke == stroke; }),
-                     guides.end());
-        doc_.modified = true;
-        status_ = std::string(guidesFold_ ? "Fold guide" : "Quad Remesh guide") + " deleted; " + std::to_string(guides.size()) + " left";
+        // (A near miss on the model must not carve it, as Alt does with a brush; the background navigates.)
+        if (g < 0 && !pick(x, y, hit)) return false;
+        guidePath_.clear();
+        guideErase_ = {};
+        guideErase_.on = true;
+        guidePointer_[0] = ringFrom_[0] = x;
+        guidePointer_[1] = ringFrom_[1] = y;
+        drag_ = Drag::Guide;
         return true;
     }
     RayHit hit;
     if (previewLod_ >= 0 || !pick(x, y, hit)) return false; // the background navigates
-    guidePath_ = {hit.position};
+    glm::vec3 mark;
+    guideJoins_ = !ringsOn() && guideJoinAt(x, y, mark);
+    guidePath_ = {guideJoins_ ? mark : hit.position};
     guidePathLast_[0] = x;
     guidePathLast_[1] = y;
+    guidePointer_[0] = x;
+    guidePointer_[1] = y;
+    drag_ = Drag::Guide;
+    ringRow_ = (mod & SDL_KMOD_SHIFT) != 0;
+    if (ringsOn()) ringMouseDown(hit.position);
+    return true;
+}
+
+void App::ringMouseDown(const glm::vec3& at) {
+    ringFrom_[0] = guidePathLast_[0];
+    ringFrom_[1] = guidePathLast_[1];
+    doc_.syncBvh();
+    if (!ringAround(doc_.mesh, doc_.bvh, at, ringStart_)) ringStart_ = {};
+    ringAim_ = RingAim::Open;
+    ringStale_ = true;
+    updateRingPreview();
+}
+
+void App::updateRingPreview() {
+    if (drag_ == Drag::Guide && !ringRow_ && (inputMods() & SDL_KMOD_SHIFT)) ringRow_ = ringStale_ = true; // pressed on the way
+    if (drag_ != Drag::Guide || !ringStale_ || guidePath_.empty()) return;
+    ringStale_ = false;
+    ringPreview_.clear();
+    doc_.syncBvh();
+    const glm::vec3 start = guidePath_.front();
+    const float x = guidePathLast_[0], y = guidePathLast_[1];
+    if (std::hypot(x - ringFrom_[0], y - ringFrom_[1]) < 8.0f * uiScale_) { // a click
+        ringAim_ = RingAim::Open;
+        if (!ringStart_.points.empty()) ringPreview_.push_back(ringStart_);
+        return;
+    }
+    glm::vec3 eye0, dir0, eye1, dir1;
+    partRay(ringFrom_[0], ringFrom_[1], eye0, dir0);
+    partRay(x, y, eye1, dir1);
+    dir0 = glm::normalize(dir0);
+    dir1 = glm::normalize(dir1);
+    if (ringRow_) {
+        ringPreview_ = ringsAlong(doc_.mesh, doc_.bvh, guidePath_, retopo_.rings);
+        return;
+    }
+    // Which way the stroke goes, as seen on screen: across the limb or up and down it. Settled once the pointer is clear
+    // of where it started, so a long drag never jumps from one tilt to the other; going back there chooses again.
+    const glm::vec3 seen = eye1 - eye0 + (dir1 - dir0 * glm::dot(dir0, dir1)) * glm::length(start - eye0);
+    const glm::vec3 limb = ringStart_.normal - dir0 * glm::dot(ringStart_.normal, dir0);
+    const float shown = glm::length(limb); // how much of the limb's direction the view shows (0: looking down it)
+    RingAim aim = ringAim_;
+    if (aim == RingAim::Open) {
+        const bool tip = !ringStart_.points.empty() && shown > 0.2f && glm::length(seen) > 0.0f &&
+                         std::abs(glm::dot(limb / shown, glm::normalize(seen))) > 0.7f;
+        aim = tip ? RingAim::Tip : RingAim::Across;
+        if (std::hypot(x - ringFrom_[0], y - ringFrom_[1]) > 24.0f * uiScale_) ringAim_ = aim;
+    }
+    if (aim == RingAim::Tip) {
+        SurfaceRing r;
+        const float along = glm::dot(seen, limb / shown) / shown; // (so that the near edge stays under the pointer)
+        if (ringTipped(doc_.mesh, doc_.bvh, ringStart_, dir0, along, r)) ringPreview_.push_back(std::move(r));
+        return;
+    }
+    // The plane the stroke draws in space: through the eye's rays at its two ends (parallel ones in an orthographic view).
+    SurfaceRing r;
+    if (ringThrough(doc_.mesh, doc_.bvh, start, glm::cross(dir0, eye1 - eye0 + dir1), r)) ringPreview_.push_back(std::move(r));
+}
+
+void App::ringRelease() {
+    updateRingPreview();
+    const std::vector<SurfaceRing> rings = std::move(ringPreview_);
+    ringPreview_.clear();
+    guidePath_.clear();
+    const size_t first = doc_.qremeshGuides.size();
+    const int added = addRingGuides(doc_.qremeshGuides, doc_.mesh, doc_.bvh, rings, symmetry_);
+    if (added > 0) finishNewGuides(first, 0); // (loops: only onto the edges)
+    if (added == 0) {
+        status_ = "Wrap Rings: no ring closes there (an open hole in the way?)";
+        return;
+    }
+    doc_.modified = true;
+    status_ = std::to_string(rings.size()) + (rings.size() == 1 ? " ring added" : " rings added") +
+              (added > int(rings.size()) ? " (mirrored)" : "") + "; " +
+              std::to_string(doc_.qremeshGuides.size() - foldGuideCount(doc_.qremeshGuides)) + " curves. Run Quad Remesh to use them";
+}
+
+bool App::guideGrabDown(float x, float y, SDL_Keymod mod) {
+    if (!guidesMode_ || !ctrlHeld(mod) || (mod & (SDL_KMOD_SHIFT | SDL_KMOD_ALT))) return false;
+    size_t at = 0;
+    const int g = previewLod_ < 0 ? guideAt(x, y, &at, true) : -1;
+    if (g < 0 || doc_.qremeshGuides[size_t(g)].points.size() < 3) return false;
+    RayHit hit;
+    guideGrab_ = {};
+    guideGrab_.on = true;
+    guideGrab_.which = size_t(g);
+    guideGrab_.at = at;
+    guideGrab_.from = guideGrab_.to = pick(x, y, hit) ? hit.position : doc_.qremeshGuides[size_t(g)].points[at];
+    guideGrab_.before = doc_.qremeshGuides;
+    guidePath_.clear();
+    guidePathLast_[0] = ringFrom_[0] = x;
+    guidePathLast_[1] = ringFrom_[1] = y;
     drag_ = Drag::Guide;
     return true;
 }
 
+void App::updateGuideGrab() {
+    if (!guideGrab_.on || !guideGrab_.stale) return;
+    guideGrab_.stale = false;
+    RayHit hit;
+    const float x = guidePathLast_[0], y = guidePathLast_[1];
+    if (std::hypot(x - ringFrom_[0], y - ringFrom_[1]) < 3.0f * uiScale_) { // (a click moves nothing)
+        doc_.qremeshGuides = guideGrab_.before;
+        guideGrab_.changed.clear();
+        guideGrab_.to = guideGrab_.from;
+        return;
+    }
+    if (pick(x, y, hit)) guideGrab_.to = hit.position; // off the model it waits where it left
+    doc_.syncBvh();
+    doc_.qremeshGuides = dragGuide(guideGrab_.before, doc_.mesh, doc_.bvh, guideGrab_.which, guideGrab_.at, guideGrab_.to - guideGrab_.from,
+                                   float(retopo_.guideFalloff) / 100.0f, symmetry_, &guideGrab_.changed);
+    if (retopo_.snapEdges)
+        for (size_t g : guideGrab_.changed) guideToHardEdges(doc_.qremeshGuides[g], doc_.mesh, doc_.bvh, edgeReachWorld(), float(retopo_.edgeAngle));
+}
+
+void App::guideGrabRelease() {
+    const bool lit = guideLit_; // (what was on screen counts: a pen slips as it lifts)
+    updateGuideGrab();
+    glm::vec3 mark;
+    const bool join = guideGrabJoin(mark) || lit;
+    const std::vector<size_t> changed = std::move(guideGrab_.changed);
+    const glm::vec3 to = guideGrab_.to;
+    const int heldEnd = guideGrab_.at <= 1 ? kGuideStart : kGuideEnd;
+    guideGrab_ = {};
+    if (changed.empty()) return;
+    doc_.modified = true;
+    const int joins = join ? joinGuides(doc_.qremeshGuides, doc_.mesh, doc_.bvh, changed, guidePixels(to, 1.3f * kGuideJoinPx), heldEnd) : 0;
+    status_ = std::string(guidesFold_ ? "Fold guide" : "Quad Remesh guide") + " moved" + (changed.size() > 1 ? " (mirrored)" : "") +
+              (joins ? ", ends joined" : "") + "; " + actions_.shortcutText("edit.undo") + " puts it back";
+}
+
+bool App::guideWheel(float steps) {
+    if (steps == 0.0f || !guidesMode_ || (!guideGrab_.on && !guideRelax_.on && !guideHot_)) return false;
+    retopo_.guideFalloff = std::clamp(retopo_.guideFalloff + (steps > 0.0f ? 5 : -5), 1, 100);
+    guideGrab_.stale = true;
+    status_ = "Falloff " + std::to_string(retopo_.guideFalloff);
+    return true;
+}
+
+float App::edgeReachWorld() const { return 0.001f * float(retopo_.edgeReach) * glm::length(doc_.mesh.bounds().extent()); }
+
+float App::guidePixels(const glm::vec3& at, float px) const {
+    ImVec2 p;
+    if (!partProject(at, p)) return 0.0f;
+    glm::vec3 o0, d0, o1, d1;
+    partRay(p.x, p.y, o0, d0);
+    partRay(p.x + px * uiScale_, p.y, o1, d1);
+    const float far = glm::length(at - o0);
+    return glm::length(o1 + glm::normalize(d1) * far - o0 - glm::normalize(d0) * far);
+}
+
+bool App::guideJoinAt(float x, float y, glm::vec3& at) const {
+    const float reach = kGuideJoinPx * uiScale_;
+    float nearest = reach;
+    bool found = false;
+    auto offer = [&](const glm::vec3& p) {
+        ImVec2 q;
+        if (!partProject(p, q)) return;
+        if (const float d = std::hypot(q.x - x, q.y - y); d < nearest) nearest = d, at = p, found = true;
+    };
+    const bool drawing = drag_ == Drag::Guide && !guideGrab_.on && !guidePath_.empty();
+    const bool away = guidePath_.size() > 12; // (the curve has left its start, which may be another's end)
+    const auto& guides = doc_.qremeshGuides;
+    for (size_t g = 0; g < guides.size(); ++g) {
+        if (guides[g].closed || guides[g].fold != guidesFold_ || guides[g].points.size() < 3) continue;
+        const bool known = g < guideVisible_.size() && guideVisible_[g].size() == guides[g].points.size();
+        for (const bool last : {false, true}) {
+            const glm::vec3& p = last ? guides[g].points.back() : guides[g].points.front();
+            if (known && !(last ? guideVisible_[g].back() : guideVisible_[g].front())) continue; // behind the model
+            if (drawing && !away && p == guidePath_.front()) continue;
+            offer(p);
+        }
+    }
+    if (drawing && away) offer(guidePath_.front());
+    if (found || (drawing && !away)) return found;
+    RayHit hit;
+    if (!(symmetry_.x || symmetry_.y || symmetry_.z) || !pick(x, y, hit)) return false;
+    glm::vec3 on = hit.position;
+    const float close = guidePixels(hit.position, 0.5f * kGuideJoinPx);
+    bool plane = false;
+    for (int k = 0; k < 3; ++k)
+        if ((k == 0 ? symmetry_.x : k == 1 ? symmetry_.y : symmetry_.z) && std::abs(on[k]) < close) on[k] = 0.0f, plane = true;
+    if (plane) at = on;
+    return plane;
+}
+
+// The end held by a Ctrl+drag, near the end of another curve or the other end of its own.
+bool App::guideGrabJoin(glm::vec3& at) const {
+    const auto& guides = doc_.qremeshGuides;
+    if (!guideGrab_.on || guideGrab_.changed.empty() || guideGrab_.which >= guides.size()) return false;
+    const QRemeshGuide& held = guides[guideGrab_.which];
+    const size_t n = guideGrab_.before[guideGrab_.which].points.size();
+    if (held.closed || held.points.size() < 3 || (guideGrab_.at > 1 && guideGrab_.at + 2 < n)) return false;
+    const bool first = guideGrab_.at <= 1;
+    const glm::vec3 end = first ? held.points.front() : held.points.back();
+    float nearest = guidePixels(end, kGuideJoinPx);
+    bool found = false;
+    for (size_t g = 0; g < guides.size(); ++g) {
+        if (guides[g].closed || guides[g].fold != held.fold || guides[g].points.size() < 3) continue;
+        for (const bool last : {false, true}) {
+            if (g == guideGrab_.which && last != first) continue;
+            const glm::vec3& p = last ? guides[g].points.back() : guides[g].points.front();
+            if (const float d = glm::length(p - end); d < nearest) nearest = d, at = p, found = true;
+        }
+    }
+    return found;
+}
+
+int App::finishNewGuides(size_t first, int ends) {
+    auto& guides = doc_.qremeshGuides;
+    if (first >= guides.size()) return 0;
+    std::vector<size_t> fresh;
+    for (size_t g = first; g < guides.size(); ++g) {
+        fresh.push_back(g);
+        if (!retopo_.snapEdges) continue;
+        // The ends that join lie right where they will: an edge beside them doesn't draw them off it.
+        const glm::vec3 start = guides[g].points.front(), end = guides[g].points.back();
+        guideToHardEdges(guides[g], doc_.mesh, doc_.bvh, edgeReachWorld(), float(retopo_.edgeAngle));
+        if (ends & kGuideStart) leadGuideEnd(guides[g], doc_.mesh, doc_.bvh, false, start);
+        if (ends & kGuideEnd) leadGuideEnd(guides[g], doc_.mesh, doc_.bvh, true, end);
+    }
+    // (A few pixels: the curve ends on the mark, its mirror image only nearly.)
+    return ends ? joinGuides(guides, doc_.mesh, doc_.bvh, fresh, guidePixels(guides[first].points.back(), 8.0f), ends) : 0;
+}
+
+namespace {
+bool sameGuides(const std::vector<QRemeshGuide>& a, const std::vector<QRemeshGuide>& b) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const QRemeshGuide& p, const QRemeshGuide& q) {
+        return p.closed == q.closed && p.fold == q.fold && p.stroke == q.stroke && p.points == q.points;
+    });
+}
+} // namespace
+
+void App::watchGuides() {
+    if (drag_ == Drag::Guide) return; // one step per drag
+    const uint64_t part = doc_.activePartInfo().id, revision = doc_.undo.revision();
+    if (sameGuides(guideSeen_, doc_.qremeshGuides) && part == guideSeenPart_) {
+        guideSeenRevision_ = revision;
+        return;
+    }
+    // (Another Part, or another project: other guides, not changed ones.)
+    if (guidesMode_ && part == guideSeenPart_ && revision == guideSeenRevision_) {
+        guideUndo_.push_back({std::move(guideSeen_), part, doc_.undo.undoCount()});
+        if (guideUndo_.size() > 200) guideUndo_.erase(guideUndo_.begin());
+        guideRedo_.clear();
+    }
+    guideSeen_ = doc_.qremeshGuides;
+    guideSeenPart_ = part;
+    guideSeenRevision_ = revision;
+}
+
+bool App::guideStepReady(bool redo) const {
+    const std::vector<GuideStep>& steps = redo ? guideRedo_ : guideUndo_;
+    return guidesMode_ && drag_ != Drag::Guide && !steps.empty() && steps.back().part == doc_.activePartInfo().id &&
+           steps.back().depth == doc_.undo.undoCount();
+}
+
+bool App::guideStep(bool redo) {
+    if (macros_.runDepth != 0 || !commandSource_.empty()) return false;
+    watchGuides(); // (a change made since the last frame)
+    if (!guideStepReady(redo)) return false;
+    std::vector<GuideStep>&from = redo ? guideRedo_ : guideUndo_, &onto = redo ? guideUndo_ : guideRedo_;
+    GuideStep step = std::move(from.back());
+    from.pop_back();
+    std::swap(step.guides, doc_.qremeshGuides);
+    onto.push_back(std::move(step));
+    guideSeen_ = doc_.qremeshGuides;
+    doc_.modified = true;
+    status_ = std::string(redo ? "Redid" : "Undid") + " the last change to the guides";
+    lastCommandOk_ = true;
+    return true;
+}
+
+void App::updateGuideRelax() {
+    if (!guideRelax_.on) return;
+    const int passes = int(guideRelax_.due);
+    guideRelax_.due += 20.0f * std::min(ImGui::GetIO().DeltaTime, 0.1f) - float(passes);
+    size_t at = 0;
+    const int g = passes > 0 ? guideAt(guidePointer_[0], guidePointer_[1], &at, true) : -1;
+    if (g < 0) return; // (between two guides: it goes on with the next one)
+    doc_.syncBvh();
+    doc_.qremeshGuides = relaxGuide(doc_.qremeshGuides, doc_.mesh, doc_.bvh, size_t(g), at, float(retopo_.guideFalloff) / 100.0f, passes, symmetry_);
+    guideRelax_.did = true;
+}
+
+void App::guideEraseTo(float x, float y) {
+    if (!guideErase_.moved && std::hypot(x - ringFrom_[0], y - ringFrom_[1]) < 6.0f * uiScale_) return; // (still a click)
+    guideErase_.moved = true;
+    // All along the way: a quick drag comes in few events.
+    const float dx = x - guidePointer_[0], dy = y - guidePointer_[1];
+    const int steps = std::clamp(int(std::ceil(std::hypot(dx, dy) / (0.5f * kGuideErasePx * uiScale_))), 1, 400);
+    for (int i = 0; i <= steps; ++i) {
+        const float t = float(i) / float(steps);
+        RayHit hit;
+        if (pick(guidePointer_[0] + dx * t, guidePointer_[1] + dy * t, hit))
+            guideErase_.cut += eraseGuides(doc_.qremeshGuides, hit.position, guidePixels(hit.position, kGuideErasePx), symmetry_, guidesFold_);
+    }
+    guidePointer_[0] = x;
+    guidePointer_[1] = y;
+}
+
+void App::guideEraseRelease() {
+    const bool moved = guideErase_.moved, cut = guideErase_.cut > 0;
+    guideErase_ = {};
+    const std::string kind = guidesFold_ ? "Fold guide" : "Quad Remesh guide";
+    auto& guides = doc_.qremeshGuides;
+    if (moved) {
+        if (cut) doc_.modified = true;
+        status_ = cut ? "Erased; draw on from a cut end to join it. " + actions_.shortcutText("edit.undo") + " puts it back" : "No guide there to erase";
+        return;
+    }
+    const int g = guideAt(ringFrom_[0], ringFrom_[1]);
+    if (g < 0) {
+        status_ = "No guide there: Alt+click on a curve deletes it, Alt+drag erases part of it";
+        return;
+    }
+    const uint32_t stroke = guides[size_t(g)].stroke; // (its mirror copies have the same)
+    std::erase_if(guides, [&](const QRemeshGuide& q) { return q.stroke == stroke; });
+    doc_.modified = true;
+    status_ = kind + " deleted; " + std::to_string(guides.size()) + " left";
+}
+
 void App::guideDragTo(float x, float y) {
+    if (guideErase_.on) {
+        guideEraseTo(x, y);
+        return;
+    }
+    if (guideRelax_.on) {
+        guidePointer_[0] = x;
+        guidePointer_[1] = y;
+        return;
+    }
+    if (guideGrab_.on) {
+        guidePathLast_[0] = x;
+        guidePathLast_[1] = y;
+        guideGrab_.stale = true;
+        return;
+    }
+    if (ringsOn()) { // (a stroke across a limb may end beside it: the pointer counts, on the model or off)
+        RayHit hit;
+        if (std::hypot(x - guidePathLast_[0], y - guidePathLast_[1]) >= 2.0f * uiScale_ && pick(x, y, hit)) guidePath_.push_back(hit.position);
+        guidePathLast_[0] = x;
+        guidePathLast_[1] = y;
+        ringStale_ = true;
+        return;
+    }
+    guidePointer_[0] = x;
+    guidePointer_[1] = y;
     // Stroke smoothing: the curve follows the pointer at a distance (a lazy mouse), so a hand's or a pen's jitter
     // doesn't make it wobble; points every 4 px.
     const float dx = x - guidePathLast_[0], dy = y - guidePathLast_[1], d = std::hypot(dx, dy);
@@ -1367,7 +1784,25 @@ void smoothPolyline(std::vector<ImVec2>& pts, bool closed) {
 // A guide line: a dark outline under the colour, so it reads on light and dark models alike.
 void guideLine(ImDrawList* dl, std::vector<ImVec2>& pts, bool closed, ImU32 col, float width, bool outline) {
     if (pts.size() < 2) return;
+    // Points nearer than a pixel and a half add nothing (a guide drawn close up, seen from afar).
+    size_t kept = 1;
+    for (size_t i = 1; i < pts.size(); ++i)
+        if (i + 1 == pts.size() || std::hypot(pts[i].x - pts[kept - 1].x, pts[i].y - pts[kept - 1].y) >= 1.5f) pts[kept++] = pts[i];
+    pts.resize(kept);
     smoothPolyline(pts, closed);
+    // In stretches: ImGui numbers a polyline's vertices with 16 bits, four to a point, and one longer than 16000 points
+    // would wrap round to its own start.
+    constexpr size_t kStretch = 4000;
+    if (pts.size() > kStretch) {
+        if (closed) pts.push_back(pts.front());
+        const ImU32 dark = IM_COL32(12, 12, 16, (col >> IM_COL32_A_SHIFT) * 3 / 4);
+        for (const bool under : {true, false}) {
+            if (under && !outline) continue;
+            for (size_t i = 0; i + 1 < pts.size(); i += kStretch - 1)
+                dl->AddPolyline(pts.data() + i, int(std::min(kStretch, pts.size() - i)), under ? dark : col, ImDrawFlags_None, under ? width + 2.0f : width);
+        }
+        return;
+    }
     const ImDrawFlags flags = closed ? ImDrawFlags_Closed : ImDrawFlags_None;
     if (outline) dl->AddPolyline(pts.data(), int(pts.size()), IM_COL32(12, 12, 16, (col >> IM_COL32_A_SHIFT) * 3 / 4), flags, width + 2.0f);
     dl->AddPolyline(pts.data(), int(pts.size()), col, flags, width);
@@ -1376,16 +1811,76 @@ void guideLine(ImDrawList* dl, std::vector<ImVec2>& pts, bool closed, ImU32 col,
 } // namespace
 
 void App::guideRelease() {
+    if (guideErase_.on) {
+        guideEraseRelease();
+        return;
+    }
+    if (guideRelax_.on) {
+        updateGuideRelax();
+        if (guideRelax_.did) {
+            doc_.modified = true;
+            status_ = std::string(guidesFold_ ? "Fold guide" : "Quad Remesh guide") + " relaxed; " + actions_.shortcutText("edit.undo") + " puts it back";
+        }
+        guideRelax_ = {};
+        return;
+    }
+    if (guideGrab_.on) {
+        guideGrabRelease();
+        return;
+    }
+    if (ringsOn()) {
+        ringRelease();
+        return;
+    }
+    // The curve trails the pointer (guideDragTo), so where a join is marked it still has to be led there. The mark last
+    // shown counts too: a pen slips as it lifts.
+    glm::vec3 mark = guideLitAt_;
+    const bool lit = guidePath_.size() > 2 && (guideJoinAt(guidePointer_[0], guidePointer_[1], mark) || guideLit_);
+    if (lit) {
+        guidePath_.push_back(mark);
+    } else if (RayHit hit; !guidePath_.empty() && std::hypot(guidePointer_[0] - guidePathLast_[0], guidePointer_[1] - guidePathLast_[1]) > 2.0f * uiScale_ &&
+                           guidePath_.size() > 1 && pick(guidePointer_[0], guidePointer_[1], hit)) {
+        guidePath_.push_back(hit.position); // it ends where the pen was lifted, and another can start there
+    }
     std::vector<glm::vec3> path = std::move(guidePath_);
     guidePath_.clear();
+    // Led onto a mark from a few pixels beside or past it, the curve would turn back there in a little spike: what was
+    // drawn that near the mark is left out.
+    auto trim = [&](bool end) {
+        if (path.size() < 4) return;
+        const glm::vec3 at = end ? path.back() : path.front();
+        const float near = guidePixels(at, 1.2f * kGuideJoinPx);
+        size_t drop = 0;
+        while (drop + 3 < path.size() && glm::length(path[end ? path.size() - 2 - drop : 1 + drop] - at) < near) ++drop;
+        if (end) path.erase(path.end() - 1 - std::ptrdiff_t(drop), path.end() - 1);
+        else path.erase(path.begin() + 1, path.begin() + 1 + std::ptrdiff_t(drop));
+    };
+    if (guideJoins_) trim(false);
+    if (lit) trim(true);
     doc_.syncBvh();
+    // As fine as it was drawn: close up on a face or a fingernail that is far finer than a step made for the whole figure.
+    float length = 0.0f;
+    for (size_t i = 1; i < path.size(); ++i) length += glm::length(path[i] - path[i - 1]);
+    float step = std::min(0.005f * glm::length(doc_.mesh.bounds().extent()), length / 24.0f);
+    if (const float drawn = path.empty() ? 0.0f : guidePixels(path.back(), 9.0f); drawn > 0.0f) step = std::min(step, drawn);
+    // (But no finer than can be seen, for a touch-up a few pixels long.)
+    step = std::max({step, length / 2000.0f, path.empty() ? 0.0f : std::min(guidePixels(path.back(), 3.0f), length / 8.0f)});
     const bool fold = guidesFold_;
-    const int added = path.size() >= 2 ? addQRemeshGuide(doc_.qremeshGuides, doc_.mesh, doc_.bvh, path, symmetry_, 0.0f, fold) : 0;
+    const size_t first = doc_.qremeshGuides.size();
+    const int added = path.size() >= 2 ? addQRemeshGuide(doc_.qremeshGuides, doc_.mesh, doc_.bvh, path, symmetry_, step, fold, false) : 0;
     if (added == 0) {
         status_ = std::string(fold ? "Fold Guides" : "Quad Remesh Guides") + ": the curve is too short (drag across the model)";
         return;
     }
     doc_.modified = true;
+    if (const int joins = finishNewGuides(first, (guideJoins_ ? kGuideStart : 0) | (lit ? kGuideEnd : 0))) {
+        size_t loops = 0;
+        for (const QRemeshGuide& q : doc_.qremeshGuides) loops += q.fold == fold && q.closed;
+        const size_t folds = foldGuideCount(doc_.qremeshGuides), mine = fold ? folds : doc_.qremeshGuides.size() - folds;
+        status_ = std::string(fold ? "Fold guide" : "Quad Remesh guide") + " joined at " + std::to_string(joins) +
+                  (joins == 1 ? " end; " : " ends; ") + std::to_string(mine) + " curves, " + std::to_string(loops) + " of them loops";
+        return;
+    }
     const QRemeshGuide& g = doc_.qremeshGuides[doc_.qremeshGuides.size() - size_t(added)];
     if (fold)
         status_ = std::string("Fold guide added (") + (g.closed ? "a loop" : "a curve") + (added > 1 ? ", mirrored" : "") + "); " +
@@ -1398,8 +1893,21 @@ void App::guideRelease() {
 
 void App::drawQRemeshGuides() {
     syncGuidesMode();
+    updateGuideGrab();
+    updateGuideRelax();
+    watchGuides();
+    guideHot_ = guideLit_ = false;
+    if (ringsOn() && drag_ == Drag::Guide) updateRingPreview();
+    else ringPreview_.clear();
+    // Hovering a limb shows the ring a click would add.
+    if (ringsOn() && drag_ == Drag::None && previewLod_ < 0 && !strokeFinishing_ && !ImGui::GetIO().WantCaptureMouse &&
+        !(inputMods() & (SDL_KMOD_ALT | SDL_KMOD_CTRL)) && doc_.activePartInfo().visible) {
+        RayHit hit;
+        SurfaceRing r;
+        if (pick(mouseX_, mouseY_, hit) && ringAround(doc_.mesh, doc_.bvh, hit.position, r)) ringPreview_.push_back(std::move(r));
+    }
     const std::vector<QRemeshGuide>& guides = doc_.qremeshGuides;
-    if ((guides.empty() && guidePath_.empty()) || !doc_.activePartInfo().visible) return;
+    if ((guides.empty() && !guidesMode_) || !doc_.activePartInfo().visible) return;
     ImDrawList* dl = ImGui::GetBackgroundDrawList(); // under the panels, over the model
     const CanvasRect cr = canvasRect();
     dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
@@ -1422,7 +1930,7 @@ void App::drawQRemeshGuides() {
         size_t points = 0;
         for (const QRemeshGuide& g : guides) {
             points += g.points.size();
-            if (!g.points.empty()) mix(&g.points.back(), sizeof(glm::vec3));
+            if (!g.points.empty()) mix(g.points.data(), g.points.size() * sizeof(glm::vec3));
         }
         mix(&points, sizeof points);
         if (key != guideVisibleKey_ || guideVisible_.size() != guides.size()) {
@@ -1503,8 +2011,71 @@ void App::drawQRemeshGuides() {
         }
         flush(whole);
     }
+    // Ctrl over a guide, or a drag of one: how far each stretch of it follows, and the point held.
+    size_t held = 0;
+    int pulled = -1;
+    if (guideGrab_.on) {
+        pulled = int(guideGrab_.which);
+        const auto& pts = guides[guideGrab_.which].points;
+        const glm::vec3 at = guideGrab_.before[guideGrab_.which].points[guideGrab_.at] + (guideGrab_.to - guideGrab_.from);
+        for (size_t i = 1; i < pts.size(); ++i)
+            if (glm::length(pts[i] - at) < glm::length(pts[held] - at)) held = i;
+    } else if (guidesMode_ && (guideRelax_.on || (drag_ == Drag::None && ctrlHeld(inputMods()) != ((inputMods() & SDL_KMOD_SHIFT) != 0) &&
+                                                   !(inputMods() & SDL_KMOD_ALT))) &&
+               !ImGui::GetIO().WantCaptureMouse && cr.contains(mouse.x, mouse.y)) {
+        pulled = guideAt(mouse.x, mouse.y, &held, true);
+    }
+    guideHot_ = pulled >= 0;
+    if (guideHot_) ringPreview_.clear(); // (Shift on a guide relaxes it, and starts no row of rings)
+    if (guideHot_) {
+        const QRemeshGuide& guide = guides[size_t(pulled)];
+        const std::vector<float> follow = guideFalloff(guide, held, float(retopo_.guideFalloff) / 100.0f);
+        const size_t n = guide.points.size();
+        for (size_t i = 0; i < (guide.closed ? n : n - 1); ++i) {
+            ImVec2 a, b;
+            const size_t j = (i + 1) % n;
+            const float w = 0.5f * (follow[i] + follow[j]);
+            if (w > 0.02f && partProject(guide.points[i], a) && partProject(guide.points[j], b))
+                dl->AddLine(a, b, IM_COL32(255, 255, 255, int(255.0f * w * (guideVisible_[size_t(pulled)][i] ? 1.0f : 0.3f))), (2.0f + 2.5f * w) * s);
+        }
+        ImVec2 p;
+        if (partProject(guide.points[held], p)) {
+            dl->AddCircleFilled(p, 5.0f * s, IM_COL32(12, 12, 16, 220));
+            dl->AddCircleFilled(p, 3.5f * s, IM_COL32(255, 255, 255, 255));
+        }
+    }
+    if (guideErase_.on && guideErase_.moved) {
+        dl->AddCircleFilled(mouse, kGuideErasePx * s, IM_COL32(255, 90, 80, 50), 32);
+        dl->AddCircle(mouse, kGuideErasePx * s, IM_COL32(255, 90, 80, 255), 32, 2.0f * s);
+    }
+    // Where a curve that starts or stops here joins (or an end being dragged with Ctrl).
+    guideLit_ = false;
+    if (guideGrab_.on) {
+        guideLit_ = guideGrabJoin(guideLitAt_);
+    } else if (guidesMode_ && !ringsOn() && !ImGui::GetIO().WantCaptureMouse && !guideHot_ && !guideRelax_.on && !guideErase_.on &&
+               (drag_ == Drag::Guide ||
+                (drag_ == Drag::None && !(inputMods() & (SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_CTRL | SDL_KMOD_GUI))))) {
+        guideLit_ = guideJoinAt(mouse.x, mouse.y, guideLitAt_);
+    }
+    if (ImVec2 p; guideLit_ && partProject(guideLitAt_, p)) {
+        dl->AddCircleFilled(p, 5.0f * s, IM_COL32(120, 230, 120, 255));
+        dl->AddCircle(p, 9.0f * s, IM_COL32(120, 230, 120, 255), 24, 2.0f * s);
+    }
+    // The rings letting go (or a click) would add, with their mirror images.
+    for (const SurfaceRing& r : ringPreview_)
+        for (const glm::vec3& m : Sculptor::mirrors(symmetry_)) {
+            const bool own = m == glm::vec3(1.0f);
+            std::vector<ImVec2> pts;
+            const size_t every = std::max<size_t>(1, r.points.size() / 200);
+            for (size_t i = 0; i < r.points.size(); i += every) {
+                ImVec2 a;
+                if (partProject(r.points[i] * m, a)) pts.push_back(a);
+            }
+            const int alpha = drag_ == Drag::Guide ? (own ? 255 : 140) : (own ? 130 : 70); // (fainter while only hovering)
+            guideLine(dl, pts, true, IM_COL32(255, 230, 140, alpha), (own ? 2.5f : 1.5f) * s, own && drag_ == Drag::Guide);
+        }
     // The curve being drawn, with its mirror images.
-    if (drag_ == Drag::Guide && guidePath_.size() >= 2)
+    if (drag_ == Drag::Guide && guidePath_.size() >= 2 && !ringsOn())
         for (const glm::vec3& m : Sculptor::mirrors(symmetry_)) {
             const bool own = m == glm::vec3(1.0f);
             std::vector<ImVec2> pts;

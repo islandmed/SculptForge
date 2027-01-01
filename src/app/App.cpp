@@ -2636,6 +2636,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         ++penDiag_.wheel;
         if (penInProximity_) ++penDiag_.wheelPenInRange;
         if (flyWheel(e.wheel.y)) break; // (flying: the wheel is the speed)
+        if (!io.WantCaptureMouse && guideWheel(e.wheel.y)) break; // (Ctrl on a guide: how much of it follows)
         if (uiPrefs_.splitView && drag_ == Drag::None && !io.WantCaptureMouse) { // (the wheel zooms the pane under the pointer)
             const int pane = splitPaneAt(e.wheel.mouse_x, e.wheel.mouse_y);
             if (pane >= 0) splitActivate(pane);
@@ -2921,6 +2922,8 @@ void App::onMouseDown(float x, float y, Uint8 button) {
         if (polyMouseDown(x, y, mod)) return;  // Polygon mode: clicks and boxes select points / edges / faces (PanelPolygon.cpp)
         if (edgesMouseDown(x, y, mod)) return; // Edges mode: clicks select edges (PanelEdges.cpp)
         if (loopPickMouseDown(x, y, mod)) return; // Hide / Show edge loop armed (PanelFaceGroups.cpp)
+        // Ctrl on a guide pulls it, whichever mask shape Ctrl draws beside it (a Polyline Mask under way goes on).
+        if (cutPolyline_.empty() && guideGrabDown(x, y, mod)) return;
         if (facegroupMouseDown(x, y, mod)) return;
         if (maskSelectMouseDown(x, y, mod)) return;
         if (gizmoMouseDown(x, y, mod)) return; // Transform gizmo handles, pivot clicks (Gizmo.cpp)
@@ -4319,6 +4322,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     }
     // Polygon mode: the selection has its own steps of undo (PolySelHistory), and Ctrl+Z takes whichever is newest.
     if ((name == "undo" || name == "redo") && polySelUndo(name == "redo")) return;
+    if ((name == "undo" || name == "redo") && guideStep(name == "redo")) return;
     if ((name == "poly_select" || name == "poly_mode") && polyMode_ && polySelDepth_ == 0 && macros_.runDepth == 0 &&
         commandSource_.empty()) {
         polySelStep([&] { runCommand(name, args); });
@@ -5122,8 +5126,9 @@ void App::drawUi() {
         }
     }
     drawInsertPreview(); // a ghost of the piece at the drop point (InsertPreview.cpp); returns at once with Insert off
-    // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths.
-    const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && !(inputMods() & SDL_KMOD_SHIFT)) || sculptableHot() || forgesphereActive() ||
+    // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths
+    // (with Wrap Rings Shift+drag makes a row of rings).
+    const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && (ringsOn() || guideHot_ || !(inputMods() & SDL_KMOD_SHIFT))) || sculptableHot() || forgesphereActive() ||
                          uvToolActive() || tubeDraw_ || tubeActive() || edgesMode_ || polyMode_ ||
                          loopPick_ != LoopPick::Off;
     // (The S / O pop-up holds the mouse, but its ring shows where it opened, #138.)
@@ -5138,7 +5143,7 @@ void App::drawUi() {
         !hideBrushCursor_ && radial_.menu < 0 && !strokePopup_.open && drag_ != Drag::Select && drag_ != Drag::Guide && // (no ring under a pie or the stroke popup)
         (!gradient_.armed || ctrlDown(inputMods()) || (inputMods() & SDL_KMOD_SHIFT)) && // (nor while a Line Gradient takes the drags)
         aiLinkStateValue() != 2 && aiLinkStateValue() != 4 && // (nor over a live-mode question: it is drawn above windows)
-        (!ringOff || drag_ == Drag::Stroke || ctrlDown(inputMods())) &&
+        (!ringOff || drag_ == Drag::Stroke || (ctrlDown(inputMods()) && !guideHot_)) &&
         (drag_ == Drag::Stroke || !overViewNavigator(mouse.x, mouse.y)) && // (nor over the corner axes: a click there navigates)
         drag_ != Drag::Eyedropper) // (the loupe is the cursor then)
         drawBrushCursor(), brushRingDrawn_ = true;

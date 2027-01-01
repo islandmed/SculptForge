@@ -1085,6 +1085,9 @@ void App::applyProjectSettings() {
         gizmo_.undoSteps.clear();
         gizmo_.redoSteps.clear();
         polySelHistory_.clear();
+        guideUndo_.clear();
+        guideRedo_.clear();
+        guideSeenPart_ = ~0ull;
     }
     // Projects from before the grid: the preference.
     const Json& uv = s["uv_editor"];

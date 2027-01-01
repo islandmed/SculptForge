@@ -1,0 +1,151 @@
+# Quad Remesh Guides changed after they were drawn: Ctrl+drag pulls one (Falloff: how much of it follows), Ctrl+Z takes it
+# back, lines that start at the end of another join it, and Snap / Push to Edges put them on hard edges.
+run new_sphere subdivisions=6
+click "Remesh##tool.remesh"
+click "QRemesh/Quad Remesh Guides"
+expect_value guides_mode == 1
+hold ctrl
+hover "QRemesh/##qfalloff"
+expect_help "pulls out a V"
+hover "QRemesh/Push to Edges"
+expect_help "hard edges and creases"
+hold none
+snapshot
+
+# A line on the right (X symmetry mirrors it), then one that carries on from its end: still one curve and its mirror.
+drag_path 0.60 0.30 0.66 0.36 0.70 0.44
+expect_value qremesh_guides == 2
+drag_path 0.70 0.445 0.71 0.54 0.68 0.64
+expect_status "joined"
+expect_value qremesh_guides == 2
+expect_value qremesh_guide_loops == 0
+shot joined
+# A touch-up of a few pixels at its end doesn't make the whole curve as fine as itself.
+remember guide_points points
+drag_path 0.68 0.64 0.676 0.648 0.672 0.656 0.668 0.664
+expect_status "joined"
+expect_value guide_points < $points+40
+key ctrl+z
+# Ctrl+Z takes back the second line, then the first; Ctrl+Y brings them again.
+key ctrl+z
+expect_status "Undid the last change to the guides"
+expect_value qremesh_guides == 2
+key ctrl+z
+expect_value qremesh_guides == 0
+key ctrl+y
+key ctrl+y
+expect_value qremesh_guides == 2
+
+# Ctrl+drag on the curve pulls it and its mirror; nothing is masked or sculpted.
+hold ctrl
+drag_path 0.70 0.44 0.76 0.44 0.82 0.44 keep
+expect_value guide_hot == 1
+shot pulled
+release
+hold none
+expect_status "moved (mirrored)"
+expect_value qremesh_guides == 2
+expect_value moved == 0
+expect_value masked == 0
+key ctrl+z
+expect_status "Undid"
+
+# The same whichever mask shape is picked (Ctrl beside the curves draws that).
+action mask.rect
+hold ctrl
+drag_path 0.70 0.44 0.76 0.44 0.82 0.44
+hold none
+expect_status "moved (mirrored)"
+expect_value masked == 0
+key ctrl+z
+action mask.polyline
+hold ctrl
+drag_path 0.70 0.44 0.76 0.44 0.82 0.44
+hold none
+expect_status "moved (mirrored)"
+key ctrl+z
+action mask.pen
+expect_value guides_mode == 1
+
+# Shift+drag along the curve relaxes it, and doesn't sculpt; Ctrl+Z takes it back.
+hold shift
+drag_path 0.70 0.44 0.707 0.48 0.71 0.52 keep
+expect_value guide_hot == 1
+shot relaxed
+release
+hold none
+expect_status "relaxed"
+expect_value qremesh_guides == 2
+expect_value moved == 0
+key ctrl+z
+expect_status "Undid"
+
+# Alt+drag across the curve erases that part, and its mirror's; drawing over the gap from the cut end mends it.
+hold alt
+drag_path 0.66 0.48 0.70 0.48 0.74 0.48 keep
+shot erased
+release
+hold none
+expect_status "Erased"
+expect_value qremesh_guides == 4
+expect_value moved == 0
+drag_path 0.703 0.456 0.706 0.48 0.709 0.505
+expect_status "joined"
+expect_value qremesh_guides == 2
+key ctrl+z
+expect_value qremesh_guides == 4
+key ctrl+z
+expect_value qremesh_guides == 2
+
+# Ctrl beside the curves still masks.
+hold ctrl
+drag_path 0.42 0.80 0.50 0.82 0.58 0.80
+hold none
+expect_value masked > 0
+
+# A ring round the neck, its front pulled down to the chest: a V, and the back stays. The wheel over a guide with Ctrl held
+# turns the falloff.
+run new_starter_mesh name=full-body
+key f
+camera 0 0
+click "QRemesh/Quad Remesh Guides"
+click "QRemesh/Wrap Rings##qrings"
+expect_value guides_mode == 1
+drag_path 0.500 0.187 0.501 0.187
+expect_value qremesh_guides == 1
+expect_value qremesh_guide_loops == 1
+hold ctrl
+drag_path 0.500 0.187 0.500 0.230 0.500 0.270 keep
+shot neck-v
+release
+hold none
+expect_status "Quad Remesh guide moved;"
+expect_value qremesh_guide_loops == 1
+orbit 60 0
+shot neck-v-side
+orbit -60 0
+hold ctrl
+wheel 0.500 0.270 1
+hold none
+expect_value guide_falloff == 40
+click "QRemesh/Wrap Rings##qrings"
+
+# A shaky line beside the edge of a cube, pushed onto it; and with Snap to Edges one that lands there by itself.
+run new_cube resolution=60
+key f
+camera 30 25
+expect_value guides_mode == 1
+drag_path 0.390 0.117 0.446 0.085 0.502 0.078 0.558 0.050 0.614 0.041 0.645 0.020
+expect_value qremesh_guides == 2
+shot edge-drawn
+click "QRemesh/Push to Edges"
+expect_status "2 guides pushed onto hard edges"
+shot edge-pushed
+key ctrl+z
+key ctrl+z
+expect_value qremesh_guides == 0
+click "QRemesh/Snap to Edges##qsnap"
+drag_path 0.665 0.10 0.655 0.20 0.672 0.30 0.660 0.40 0.678 0.50 0.670 0.60
+expect_value qremesh_guides == 2
+shot edge-snapped
+click "QRemesh/Snap to Edges##qsnap"

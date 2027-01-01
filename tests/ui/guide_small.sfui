@@ -1,0 +1,50 @@
+# Guides close up on a whole figure: curves of a centimetre or two (a nail, an eye) are kept as drawn, and where the green
+# mark shows, letting go joins, though the curve trails the pointer.
+run new_starter_mesh name=full-body
+click "Remesh##tool.remesh"
+key f
+camera 0 0
+zoom 5
+click "QRemesh/Quad Remesh Guides"
+expect_value guides_mode == 1
+# About 1.5 cm long.
+drag_path 0.560 0.440 0.566 0.443 0.574 0.441
+expect_value qremesh_guides == 2
+shot short
+click "QRemesh/Clear"
+# A small loop let go as the mark lights up, short of its start.
+drag_path 0.580 0.470 0.570 0.480 0.560 0.482 0.550 0.480 0.540 0.470 0.550 0.460 0.560 0.458 0.570 0.460 0.5792 0.4685 keep
+expect_value guide_lit == 1
+shot loop-lit
+release
+expect_value qremesh_guides == 2
+expect_value qremesh_guide_loops == 2
+shot loop
+click "QRemesh/Clear"
+# Two strokes: the second starts at the first's end; without the mark nothing joins.
+drag_path 0.540 0.440 0.560 0.436 0.580 0.440
+drag_path 0.5805 0.4405 0.585 0.455 0.580 0.470 keep
+expect_value guide_lit == 0
+release
+expect_value qremesh_guides == 2
+drag_path 0.540 0.480 0.560 0.484 0.572 0.480 keep
+expect_value guide_lit == 0
+release
+expect_value qremesh_guides == 4
+# An end led to another with Ctrl.
+hold ctrl
+drag_path 0.572 0.480 0.576 0.475 0.5795 0.4705 keep
+expect_value guide_lit == 1
+release
+hold none
+expect_status "ends joined"
+expect_value qremesh_guides == 2
+shot joined
+click "QRemesh/Clear"
+# Nearly round, and with Snap to Edges on at a long reach: open all the same, for its start isn't marked.
+click "QRemesh/Snap to Edges##qsnap"
+drag_path 0.580 0.470 0.570 0.480 0.560 0.482 0.550 0.480 0.540 0.470 0.550 0.460 0.560 0.458 0.568 0.459 keep
+expect_value guide_lit == 0
+release
+expect_value qremesh_guides == 2
+expect_value qremesh_guide_loops == 0

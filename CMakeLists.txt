@@ -323,6 +323,8 @@ add_library(sculptforge_core STATIC
   src/core/MeshPreview.cpp
   src/core/Backdrop.cpp
   src/core/QRemeshGuides.cpp
+  src/core/RingGuides.cpp
+  src/core/GuideEdit.cpp
   src/core/QRemesh2.cpp
   src/core/QRemesh2Proxy.cpp
   src/core/QRemeshCheck.cpp

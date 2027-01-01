@@ -85,6 +85,8 @@
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
+#include "core/GuideEdit.h"
+#include "core/RingGuides.h"
 #include "core/SpaceMouse.h"
 #include "core/TouchGesture.h"
 #include "core/Tablet.h"
@@ -2286,6 +2288,12 @@ private:
         bool keepGroups = false, detectEdges = true, useVertexPaint = false, symmetry = true, keepOriginal = false;
         bool keepMasked = false; // Keep Masked (#43): the masked area stays as it is (core/KeepMasked.h)
         bool fuseOverlapping = false; // Fuse Overlapping Pieces (QRemeshOptions::fuseOverlapping)
+        bool wrapRings = false;       // the Guides brush wraps rings round limbs
+        int rings = 5;                // how many a Shift+drag along a limb makes
+        int guideFalloff = 35;        // Ctrl+drag on a guide: how much of it follows (100: all of it)
+        bool snapEdges = false;       // guides drawn or dragged settle on hard edges
+        int edgeReach = 20;           // ... this near them, in thousandths of the Part's size
+        int edgeAngle = 30;           // ... that turn at least this much (degrees)
         bool closeHoles = false;      // Fill Holes First: cap the Part's open holes (core/MeshCheck.h fixHoles) before remeshing
         float projectDist = 0.02f;
         int projectBlur = 0;
@@ -2313,7 +2321,57 @@ private:
     void guideRelease();
     void drawQRemeshGuides();                                 // the curves over the model, and the one being drawn
     void drawQRemeshGuideControls();                          // Remesh > QRemesh > Guides
-    int guideAt(float x, float y) const;                      // the guide drawn under the cursor, or -1
+    // The guide drawn under the cursor, or -1; `point`: the nearest of its points, `front`: not where the model hides it.
+    int guideAt(float x, float y, size_t* point = nullptr, bool front = false) const;
+    // Ctrl+drag on a guide (core/GuideEdit.h): pulls it over the surface, the rest following by Falloff.
+    struct GuideGrab {
+        bool on = false, stale = false;       // stale: the pointer or the falloff changed since the guides were made
+        size_t which = 0, at = 0;             // the guide and its point, in `before`
+        glm::vec3 from{0.0f}, to{0.0f};       // where on the model the drag began, and is
+        std::vector<QRemeshGuide> before;     // every guide of the Part as the drag began
+        std::vector<size_t> changed;          // the guides it has moved
+    } guideGrab_;
+    struct GuideRelax { // Shift on a guide: smooths it under the pointer for as long as it is held
+        bool on = false, did = false;
+        float due = 0.0f; // passes still to do
+    } guideRelax_;
+    void updateGuideRelax();
+    struct GuideErase { // Alt+drag: rubs out the guides it goes over (without moving: Alt+click deletes the whole curve)
+        bool on = false, moved = false;
+        int cut = 0;
+    } guideErase_;
+    void guideEraseTo(float x, float y);
+    void guideEraseRelease();
+    bool guideHot_ = false;                   // Ctrl or Shift is held over a guide: a press pulls or relaxes it
+    bool guideGrabDown(float x, float y, SDL_Keymod mod); // true if it took the click
+    bool guideGrabJoin(glm::vec3& at) const;  // letting go now joins it here
+    void updateGuideGrab();                   // once a frame, not per pointer event
+    void guideGrabRelease();
+    bool guideWheel(float steps);             // the wheel over a guide with Ctrl held, or during the drag: the falloff
+    float guidePixels(const glm::vec3& at, float px) const; // so many pixels at this point of the model, in its units
+    // Where a curve that starts or ends under the pointer joins: the end of another guide, its own start (a loop), or the
+    // mirror plane, where it meets its mirror image. What this finds is marked green, and exactly that happens.
+    bool guideJoinAt(float x, float y, glm::vec3& at) const;
+    bool guideLit_ = false;                   // the mark was shown in the last frame...
+    glm::vec3 guideLitAt_{0.0f};              // ... here
+    float guidePointer_[2] = {0.0f, 0.0f};    // where the pointer itself is (the curve drawn trails it)
+    bool guideJoins_ = false;                 // the curve being drawn began on such a mark
+    float edgeReachWorld() const;             // Reach, in the Part's units
+    int finishNewGuides(size_t first, int ends); // `ends`: those on a mark (kGuideStart, kGuideEnd).
+                                              // Snap to Edges and joins, for the guides from `first` on; returns the joins
+    // Undo for guides, which are not in the sculpt's history: while the guides brush is picked Ctrl+Z takes back the last
+    // change to them, in turn with the steps of the sculpt.
+    struct GuideStep {
+        std::vector<QRemeshGuide> guides;
+        uint64_t part = 0;
+        size_t depth = 0; // the sculpt's undo count then
+    };
+    std::vector<GuideStep> guideUndo_, guideRedo_;
+    std::vector<QRemeshGuide> guideSeen_; // the guides last frame
+    uint64_t guideSeenPart_ = ~0ull, guideSeenRevision_ = ~0ull;
+    void watchGuides(); // records a step when they changed since the last frame, whoever changed them
+    bool guideStepReady(bool redo) const;
+    bool guideStep(bool redo); // Ctrl+Z / Ctrl+Y: true when it was a guide change's turn
     bool guidesMode_ = false;
     bool guidesFold_ = false; // guidesMode_ draws Fold guides (cloth folds form along them)
     // The Face group brush (PanelFaceGroupBrush.cpp, core/FaceGroups.h faceGroupDab): a stroke gives the triangles under
@@ -2432,6 +2490,19 @@ private:
     void drawLoopPickPreview();
     std::vector<glm::vec3> guidePath_; // the curve being drawn (points on the surface)
     float guidePathLast_[2] = {0.0f, 0.0f};
+    // Wrap Rings (core/RingGuides.h): the guides brush puts rings round the limb instead. A click: one square to the limb;
+    // a drag across it: one along the stroke; a drag up or down it: one tipped towards the viewer or away; Shift+drag:
+    // Rings of them along the drag, evenly spaced.
+    bool ringsOn() const { return guidesMode_ && !guidesFold_ && retopo_.wrapRings; }
+    void ringMouseDown(const glm::vec3& at);
+    void updateRingPreview(); // the rings letting go now would add (once a frame, not per pointer event)
+    void ringRelease();
+    std::vector<SurfaceRing> ringPreview_;
+    SurfaceRing ringStart_;       // the one square to the limb where the drag began (no points: none closes there)
+    bool ringStale_ = false;      // the pointer moved since ringPreview_ was made
+    float ringFrom_[2] = {0.0f, 0.0f};
+    enum class RingAim { Open, Across, Tip } ringAim_ = RingAim::Open; // which tilt this drag has settled on
+    bool ringRow_ = false;        // Shift was held at some point of this drag (letting go of it first changes nothing)
     float curvesStrength_ = 50.0f;     // Guide Strength 0-100 (QRemeshOptions::guideStrength x 100)
     // Which guide points face the camera (drawn solid; the others faint), cached per view and guide set.
     std::vector<std::vector<uint8_t>> guideVisible_;
@@ -4650,8 +4721,8 @@ private:
     void replayHeldPointer();
     bool strokeDraining() const;
     // Something Undo can take back: a stroke still being placed counts (the first one has no step in the history yet).
-    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining() || (polyMode_ && polySelHistory_.canUndo(doc_)); }
-    bool redoAvailable() const { return doc_.canRedo() || (polyMode_ && polySelHistory_.canRedo(doc_)); }
+    bool undoAvailable() const { return doc_.undo.canUndo() || strokeDraining() || guideStepReady(false) || (polyMode_ && polySelHistory_.canUndo(doc_)); }
+    bool redoAvailable() const { return doc_.canRedo() || guideStepReady(true) || (polyMode_ && polySelHistory_.canRedo(doc_)); }
 public:
     bool solverStuck() const { return solverStuck_; }
     void runInteractive(const std::function<void()>& run) { // a menu item: as a shortcut (drainQueue_)

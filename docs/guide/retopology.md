@@ -50,6 +50,10 @@ Both steps are single undo steps (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).
 | **Fill Holes First** | Caps the Part's open holes before remeshing (cracks between pieces sewn, doubled points merged, patches that follow the surface around each hole, loose single triangles removed), so the quads come out watertight instead of irregular around the gaps. The status line says what it closed and what it could not. Ignored with **Keep Masked**. Whatever the setting, a Part that only *looks* closed (a seam whose two sides share no points, T-junction cracks, a hairline gap) has those cracks closed first, and a closed Part never comes out with a hole: one the remesh leaves is capped, or the Legacy method's closed result is used, or the Part stays as it was and the status line says why. Without it, an open Part gets a note in the status line pointing here (off by default; `qremesh fill_holes=true`). Voxel Remesh (and Quick Remesh) seal an open Part only where its gaps are under about a voxel; wider gaps stay open, so run **Fill Holes** (Tool > Geometry) first |
 | **Keep Texture** | Shown when the Part has a painted texture (on by default): Auto UV the result and project the texture onto it. Off: the texture is dropped |
 | **Quad Remesh Guides** | Picks the guides brush: draw curves on the model for the edge loops to follow. See [Quad Remesh Guides](#quad-remesh-guides) |
+| **Wrap Rings** / **Rings** | The guides brush wraps rings round limbs; how many a <kbd>Shift</kbd>+drag along a limb makes. See [Wrap Rings](#wrap-rings) |
+| **Snap to Edges** / **Reach** / **Angle** | Curves drawn or dragged settle on hard edges; how far away they look for one, and how sharp it must be |
+| **Push to Edges** | Every curve onto the hard edges beside it |
+| **Falloff** | How much of a curve follows a <kbd>Ctrl</kbd>+drag |
 | **Delete Last** / **Clear** | Delete the last guide curve drawn (with its mirror copies), or all of them |
 | **Guide Strength** | How far around each guide the edge flow follows it: 0 = only the loop on the curve, 100 = about six quads to each side (default 50) |
 | **Quality Report** | Shown after a Quad Remesh of the active Part: the poles (vertices with other than four edges, by how many edges), how far quad corners are from square (mean and worst 1%), and how far the new surface is from the sculpt (mean and maximum, in % of its size) |
@@ -174,12 +178,49 @@ loops around the shoulders, elbows and knees, a line down the middle of a muscle
    curve that is its own mirror image, a loop round the mouth across the middle, is kept once.
 4. Click **Quad Remesh**. The status line says how many guides it followed.
 
+### Wrap Rings
+
+To put loops round an arm, a leg, a finger or a horn, turn on **Wrap Rings** beside the brush. The guides brush then makes
+rings that go all the way round, on the far side too. Hover over a limb to see the ring a click would add.
+
+- **Click**: one ring, square to the limb.
+- **Drag across the limb**: the ring tilts along your stroke, as round a shoulder or the top of a thigh. The stroke may end
+  beside the model.
+- **Drag up or down the limb**: the ring tips towards you or away, as if you pulled its near edge along the limb. The far
+  side goes the other way.
+- <kbd>Shift</kbd>+**drag along the limb**: a row of evenly spaced rings from where you start to where you let go. **Rings**
+  sets how many.
+
+A drag settles on one of the two tilts as it sets off; go back to where you started to choose again.
+
+A ring stays on the limb you started on. Symmetry mirrors it, and **Alt**+click or **Delete Last** takes away a whole row.
+A ring needs a closed surface: where a hole is in its way, nothing is added.
+
 Editing the curves:
 
+- <kbd>Ctrl</kbd>+drag a point of a curve or ring to pull it over the model. Hold <kbd>Ctrl</kbd> over a curve to see how much
+  of it will follow, in white. **Falloff** sets that: low pulls out a V, as from a ring round the neck down to the chest; 100
+  moves the whole curve. The mouse wheel changes it too while you hold <kbd>Ctrl</kbd> over a curve or drag it. With symmetry on
+  the mirror copy follows.
+- <kbd>Shift</kbd>+drag along a curve to relax it: its shakes smooth out for as long as you hold, as far as **Falloff** reaches. A
+  click does a little. <kbd>Shift</kbd> beside the curves smooths the model as usual, or makes a row with **Wrap Rings**.
+- **Join**: a curve that starts or ends at the end of another becomes one with it, so you can go round a shape in several
+  strokes. Starting or letting go where the green mark shows joins exactly there; without the mark nothing joins. A curve
+  becomes a loop the same way, when it ends on its own start. With symmetry on, the mark also shows on the middle line,
+  where a curve meets its mirror copy. You can also drag an end onto another with <kbd>Ctrl</kbd>.
+- **Small shapes**: zoom in to draw round an eye or a fingernail; curves are as fine as you see them. Quad Remesh can only
+  follow a curve that is a few quads long, so raise **Target Quads** for them.
+- **Snap to Edges**: curves you draw or drag settle exactly on a hard edge or crease beside them. **Push to Edges** does that
+  to every curve already there. **Reach** is how far from the curve they look: 10 is 1% of the Part's size. **Angle** is how sharply
+  the surface must turn to count: low also finds soft creases, high only crisp edges (a box has 90). Stretches with
+  no edge near stay as they are.
+- <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back the last change to the curves while the guides brush is picked.
+- <kbd>Alt</kbd>+drag over a curve to erase just that part of it, and of its mirror copy with symmetry on. Draw on from a cut end to
+  join the new stretch to it.
 - **Alt**+click a curve to delete it (it turns red under the cursor while <kbd>Alt</kbd> is held), with its
   mirror copy.
 - **Delete Last** removes the last curve drawn; **Clear** removes them all.
-- <kbd>Ctrl</kbd> still masks and <kbd>Shift</kbd> still smooths while the guides brush is picked, and dragging
+- <kbd>Ctrl</kbd> beside the curves still masks and <kbd>Shift</kbd> still smooths (not with **Wrap Rings** on) while the guides brush is picked, and dragging
   the background still turns the view. Pick any brush to sculpt again.
 
 The guides belong to the Part: each Part has its own, they are saved in the project, and **Keep Original**
@@ -243,6 +284,11 @@ straight along the normal, it takes the closest point within **Dist**.
 |---|---|
 | `qremesh` | `method` (`v2`, the default, or `legacy`), `quality` (report poles, corner angles and the distance to the sculpt, default true), `target` (16 to 2,000,000, default 5000), `adaptive` (0-1, default 0.5), `keep_groups`, `detect_edges` (default true), `use_vertexpaint`, `symmetry` (`x`, `y` or `z`; off by default in scripts; the mirror plane is found from the model), `symmetry_center` (use this plane instead, e.g. `0` for the world's centre), `keep_original`, `smooth` (relaxation passes, default 6), `seed` (legacy method only; Quad Remesh 2 has no random start), `keep_texture` (default true), `guides` (follow the Part's Quad Remesh Guides, default true), `curves_strength` (0-100, default 50) |
 | `qremesh_guide` | `points` (the curve, `"x,y,z x,y,z ..."`), `view` (project the points onto the surface along this direction, as a stroke from the camera; default: each point to the closest surface point), `symmetry` (`x`, `xz`...; mirror the curve) |
+| `qremesh_guide_ring` | `at` (a point on the limb, `"x,y,z"`), `to` (the other end of a row), `count` (rings in the row, 1-64, default 5), `normal` (one ring in that plane; default: square to the limb), `symmetry` |
+| `qremesh_guide_drag` | `at`, `to` (points `"x,y,z"`), `falloff` (0-100, default 35), `symmetry` |
+| `qremesh_guide_erase` | `at` (`"x,y,z"`), `radius` (% of the Part's size, default 1), `symmetry` |
+| `qremesh_guides_to_edges` | `reach` (% of the Part's size, default 1), `angle` (degrees, default 30) |
+| `qremesh_guides_join` | `reach` (% of the Part's size, default 1) |
 | `qremesh_guide_delete_last`, `qremesh_guides_clear`, `qremesh_guides_info` | Delete the last curve, delete all, list them |
 | `project_all` | `distance` (0.001-1, default 0.02), `mean`, `blur` (0-20), `geometry` (default true), `vertexpaint` (default true), `source` (one Part's name instead of all visible ones) |
 
