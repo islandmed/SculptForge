@@ -53,8 +53,8 @@ public:
     void setSerial(bool serial) { serial_ = serial; }
     bool serial() const { return serial_; }
     // Calls job(i) for every i in [0, count), spread over the pool and the calling thread; returns when all
-    // are done. Runs inline when called from inside a job, while another thread is using the pool, or when
-    // count <= 1. A job that throws stops the jobs not yet started; run() rethrows the first exception once every
+    // are done. Runs inline when called from inside a job or when count <= 1. While another thread is using
+    // the pool it does one job after another here, and has the workers for the rest as soon as the pool is free. A job that throws stops the jobs not yet started; run() rethrows the first exception once every
     // worker has left (the pool stays usable).
     void run(size_t count, const std::function<void(size_t)>& job);
     // Another thread's run() has the pool right now (a run() from here would go inline): a hint, for sizing work.
