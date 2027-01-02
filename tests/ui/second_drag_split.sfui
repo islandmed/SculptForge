@@ -1,0 +1,177 @@
+# cold (the brush's room on the card is taken from nothing)
+# Split view: a second drag with Elastic Grab while the first is still being laid on the mesh is shown at once, in its own pane's view. The pointer may go to the
+# other pane before the mesh has it, and a third may begin there: the mesh is the one of the same drags with waiting, to the bit, and each pane keeps its own view.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes picture
+click "Brush##palette.brush"
+click "Brush/##totray"
+wait 0.3
+click "Kelvinlet & Capture##brush.kelvinlet"
+click "KelvinGrab##brush.kelvingrab"
+brush_size 60
+key shift+v
+expect_value split_view == 1
+expect_value split_lens_second == 1
+camera 30 -10
+remember split_second_u ru
+remember split_second_v rv
+remember split_first_u lu
+remember split_first_v lv
+hover_window $ru $rv
+expect_value split_active == 1
+remember camera_yaw_tenth yawright
+hover_window $lu $lv
+expect_value split_active == 0
+expect_value camera_ortho == 0
+remember camera_yaw_tenth yawleft
+expect_value camera_yaw_tenth != $yawright
+wait_idle 30
+wait_value card_room_wanted == 0 30
+expect_value card_beside_mb > 0
+remember mesh_state_hash none
+
+# With waiting: two in the right pane, the third in the left one.
+hover_window $ru $rv
+drag $ru-0.05 $rv+0.06 $ru-0.02 $rv-0.01 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash one
+expect_value mesh_state_hash != $none
+drag $ru-0.03 $rv+0.02 $ru-0.07 $rv-0.05 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash two
+expect_value mesh_state_hash != $one
+hover_window $lu $lv
+drag $lu+0.02 $lv+0.03 $lu+0.05 $lv-0.04 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash three
+expect_value mesh_state_hash != $two
+expect_value undo_steps == 3
+expect_value behind_shown == 0
+hover_window $lu $lv
+expect_value split_active == 0
+expect_value camera_yaw_tenth == $yawleft
+expect_value camera_ortho == 0
+hover_window $ru $rv
+expect_value split_active == 1
+expect_value camera_yaw_tenth == $yawright
+expect_value camera_ortho == 1
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The second over the first, and the pointer in the other pane when the mesh gets it.
+env SF_MOVE_LAY_MS held
+drag $ru-0.05 $rv+0.06 $ru-0.02 $rv-0.01 0.3
+expect_value stroke_draining == 1
+expect_value live_move_active == 1
+drag $ru-0.03 $rv+0.02 $ru-0.07 $rv-0.05 0.3
+wait 0.2
+expect_value behind_on == 1
+expect_value behind_shown == 1
+shot second_drag_split
+hover_window $lu $lv
+wait 0.2
+expect_value behind_on == 1
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value behind_on == 0
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $two
+hover_window $lu $lv
+expect_value split_active == 0
+expect_value camera_yaw_tenth == $yawleft
+expect_value camera_ortho == 0
+hover_window $ru $rv
+expect_value split_active == 1
+expect_value camera_yaw_tenth == $yawright
+expect_value camera_ortho == 1
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# The third in the other pane, while both wait.
+env SF_MOVE_LAY_MS held
+hover_window $ru $rv
+drag $ru-0.05 $rv+0.06 $ru-0.02 $rv-0.01 0.3
+expect_value stroke_draining == 1
+drag $ru-0.03 $rv+0.02 $ru-0.07 $rv-0.05 0.3
+wait 0.2
+expect_value behind_on == 1
+drag $lu+0.02 $lv+0.03 $lu+0.05 $lv-0.04 0.3
+wait 0.2
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 3
+expect_value mesh_state_hash == $three
+hover_window $lu $lv
+expect_value split_active == 0
+expect_value camera_yaw_tenth == $yawleft
+expect_value camera_ortho == 0
+hover_window $ru $rv
+expect_value split_active == 1
+expect_value camera_yaw_tenth == $yawright
+expect_value camera_ortho == 1
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+key ctrl+z
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+
+# One that waits without being shown (as another brush's would): the same.
+env SF_MOVE_BEHIND 0
+env SF_MOVE_LAY_MS held
+hover_window $ru $rv
+drag $ru-0.05 $rv+0.06 $ru-0.02 $rv-0.01 0.3
+expect_value stroke_draining == 1
+drag $lu+0.02 $lv+0.03 $lu+0.05 $lv-0.04 0.3
+wait 0.2
+expect_value behind_on == 0
+hover_window $ru $rv
+env SF_MOVE_LAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+hover_window $lu $lv
+expect_value split_active == 0
+expect_value camera_yaw_tenth == $yawleft
+expect_value camera_ortho == 0
+hover_window $ru $rv
+expect_value split_active == 1
+expect_value camera_yaw_tenth == $yawright
+expect_value camera_ortho == 1

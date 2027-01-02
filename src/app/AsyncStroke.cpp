@@ -1180,7 +1180,8 @@ bool App::behindPress(const HeldPointer& h) {
     static const bool log = std::getenv("SF_STROKE_LOG") != nullptr;
     const auto start = std::chrono::steady_clock::now();
     if (const char* v = std::getenv("SF_MOVE_BEHIND"); v && *v == '0') return false; // (to compare)
-    if (!liveMoveEnabled() || !interactiveStrokes_ || drag_ == Drag::Stroke || uiPrefs_.splitView || previewLod_ >= 0 || renderer_.cardBesideBytes() == 0) return false;
+    if (!liveMoveEnabled() || !interactiveStrokes_ || drag_ == Drag::Stroke || previewLod_ >= 0 || renderer_.cardBesideBytes() == 0) return false;
+    if (uiPrefs_.splitView && h.drawn.canvas != canvasRect()) return false; // (pressed in the pane that isn't the working one any more)
     if (!behind_.shown && !(liveMove_.active && liveMove_.steps && !liveMove_.shares && liveMove_.run.kind == &elasticGrabCard())) return false;
     const uint32_t pen = h.penButtons & ~1u;
     if (h.button != SDL_BUTTON_LEFT || h.handle || (h.keys & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) || pen || h.penEraser) return false;
