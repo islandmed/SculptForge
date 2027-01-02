@@ -1085,23 +1085,50 @@ size_t BVH::memoryBytes() const {
            bytes(vertBegin_);
 }
 
+// Every box anew, the leaves from their triangles and the others from their two children's, left then right: the same boxes to the bit whoever works them
+// out. The tree is cut into subtrees, each done by one thread from its leaves up; then the few nodes above them. Which leaf holds a triangle hasn't
+// changed (whoever moves one writes that), so it isn't written again. The pool never makes us wait: inside one of its jobs, or while another thread has
+// it, the subtrees are done here one after the other (core/ThreadPool.h).
 void BVH::refitAll(const Mesh& mesh) {
-    // The leaves first, on every core: each writes its own box and its own triangles' entries. The pool never makes us
-    // wait: inside one of its jobs, or while another thread has it, they run here one after the other (core/ThreadPool.h).
-    poolFor(nodes_.size(), [&](size_t b, size_t e) {
-        for (size_t i = b; i < e; ++i) {
-            Node& n = nodes_[i];
-            if (n.count > 0) recomputeLeaf(mesh, n);
-            else if (n.first == kNoLeaf) n.box = AABB();
+    if (nodes_.empty()) return;
+    const auto inner = [&](uint32_t ni) { return nodes_[ni].count == 0 && nodes_[ni].first != kNoLeaf; };
+    const auto fromChildren = [&](uint32_t ni) {
+        Node& n = nodes_[ni];
+        AABB box = nodes_[n.first].box;
+        box.expand(nodes_[n.first + 1].box);
+        n.box = box;
+    };
+    constexpr size_t kSubtrees = 512, kAlone = 4096; // (so few nodes aren't worth waking threads for: one subtree)
+    std::vector<uint32_t> tops{0}, next, above;
+    for (bool split = nodes_.size() > kAlone; split && tops.size() < kSubtrees; tops.swap(next)) {
+        split = false;
+        next.clear();
+        for (const uint32_t ni : tops) {
+            if (!inner(ni)) {
+                next.push_back(ni);
+                continue;
+            }
+            split = true;
+            above.push_back(ni);
+            next.push_back(nodes_[ni].first), next.push_back(nodes_[ni].first + 1);
         }
-    }, 4096);
-    // Then the inner nodes from their children's boxes, the last one first: children always have larger indices.
-    for (size_t i = nodes_.size(); i-- > 0;) {
-        Node& n = nodes_[i];
-        if (n.count > 0 || n.first == kNoLeaf) continue;
-        n.box = nodes_[n.first].box;
-        n.box.expand(nodes_[n.first + 1].box);
     }
+    poolFor(tops.size(), [&](size_t b, size_t e) {
+        std::vector<uint32_t> open, met; // (no recursion: a tree much edited in one place can be deep)
+        for (size_t t = b; t < e; ++t) {
+            open.assign(1, tops[t]);
+            met.clear();
+            while (!open.empty()) {
+                const uint32_t ni = open.back();
+                open.pop_back();
+                Node& n = nodes_[ni];
+                if (inner(ni)) met.push_back(ni), open.push_back(n.first + 1), open.push_back(n.first);
+                else n.box = n.count > 0 ? leafBox(mesh, n) : AABB(); // (an emptied leaf has none)
+            }
+            for (auto it = met.rbegin(); it != met.rend(); ++it) fromChildren(*it); // (a parent is met before its children)
+        }
+    }, 1, 2);
+    for (auto it = above.rbegin(); it != above.rend(); ++it) fromChildren(*it);
 }
 
 } // namespace sf

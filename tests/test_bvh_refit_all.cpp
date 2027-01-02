@@ -120,6 +120,41 @@ TEST(bvh_refit_all_after_edits_with_empty_leaves) {
     CHECK(leavesOff(tree) == 0);
 }
 
+TEST(bvh_refit_all_the_same_on_any_number_of_threads) {
+    // Leaves and inner nodes: one tree built once, moved and refitted by pools of any size, also with a leaf so often split that its branch is deep.
+    for (const bool edited : {false, true}) {
+        Mesh m = sheet(300);
+        BVH tree;
+        tree.build(m);
+        if (edited) {
+            const uint32_t held = tree.leafOf(7);
+            std::vector<uint32_t> others;
+            for (uint32_t t = 0; t < uint32_t(m.triangles.size()) && others.size() < 6000; ++t)
+                if (tree.leafOf(t) != held) others.push_back(t);
+            for (size_t i = 0; i < others.size(); i += 40) { // (a few at a time beside one triangle, each time refitted: the leaf splits again and again)
+                for (size_t k = i; k < std::min(i + 40, others.size()); ++k) tree.removeTriangle(others[k]), tree.insertTriangle(m, others[k], 7);
+                tree.refitChanged(m);
+            }
+        }
+        std::vector<uint32_t> leaf(m.triangles.size());
+        for (uint32_t t = 0; t < uint32_t(leaf.size()); ++t) leaf[t] = tree.leafOf(t);
+        uint32_t seed = 20;
+        for (const int threads : {1, 2, 4, 12}) {
+            ThreadPool pool(threads);
+            const PoolInstead instead(pool);
+            moveAll(m, ++seed);
+            CHECK(boxesOff(tree, m) > 0);
+            tree.refitAll(m);
+            CHECK(boxesOff(tree, m) == 0);
+            CHECK(tree.tight(m));
+        }
+        size_t other = 0;
+        for (uint32_t t = 0; t < uint32_t(leaf.size()); ++t) other += tree.leafOf(t) != leaf[t];
+        CHECK(other == 0);
+        CHECK(leavesOff(tree) == 0);
+    }
+}
+
 TEST(bvh_refit_all_empty_tree) {
     BVH tree;
     tree.refitAll(Mesh{});
