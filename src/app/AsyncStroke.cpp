@@ -19,6 +19,8 @@
 #include "core/Sculpt.h"
 #include "core/TierConfig.h"
 
+#include <imgui_internal.h>
+
 #include <algorithm>
 #include <chrono>
 #include <thread>
