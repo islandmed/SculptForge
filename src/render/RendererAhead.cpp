@@ -8,6 +8,7 @@
 // target of the kind it will be used on: many drivers finish a program only at its first draw, for the target's format and samples (1.76 s at the first
 // press of a new install, 12-27). Whatever comes to need a program of its own in a stroke gets a line in strokeNeeds; strokeProgramsLate() counts
 // those that were missed.
+#include "render/CardShader.h"
 #include "render/Renderer.h"
 
 #include <SDL3/SDL.h>
@@ -247,7 +248,7 @@ void Renderer::aheadOfCard(const RenderSettings& settings) {
         if (!cardPick_.wanted() && !room) return;
         cardWanted_ = true;
         if (!aheadMay(settings)) return;
-        if (cardPick_.wanted()) cardWanted_ = cardPick_.rest() || room;
+        if (cardPick_.wanted()) cardWanted_ = cardPick_.rest({slot->vao, slot->grid.origin, slot->grid.step}, kCardUnit) || room;
         else cardWanted_ = cardKept_.restBeside(cardBesideWanted_);
         return;
     }

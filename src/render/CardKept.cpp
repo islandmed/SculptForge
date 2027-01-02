@@ -368,7 +368,7 @@ bool CardKept::take(const UploadOrder& order, const std::function<bool(uint32_t)
     return true;
 }
 
-bool CardPick::rest() {
+bool CardPick::rest(const CardKeptPoints& points, int cardUnit) {
     if (ready_ || failed_) return false;
     if (!program_) {
         program_ = program("#version 330 core\n" + cardShader(cardKinds()) + kPickVS + kDecode + kPickMain, kPickFS);
@@ -388,7 +388,14 @@ bool CardPick::rest() {
     }
     if (failed_) release();
     ready_ = !failed_;
+    if (ready_) firstDraw(points, cardUnit);
     return false;
+}
+
+// One triangle, read back: a press's own first read took 34 ms in place of 3 where the driver had yet to finish the program.
+void CardPick::firstDraw(const CardKeptPoints& points, int cardUnit) {
+    glm::vec3 place;
+    at(points, glm::mat4(1.0f), glm::mat4(1.0f), cardUnit, false, [](bool reached) { if (reached) gl::DrawArrays(GL_TRIANGLES, 0, 3); }, place);
 }
 
 void CardPick::release() {

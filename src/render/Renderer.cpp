@@ -1714,7 +1714,6 @@ constexpr GLenum kTexture6 = 0x84C6; // kTexture6 (its tangents)
 constexpr GLenum kRgb = 0x1907, kRgb8 = 0x8051; // GL_RGB, GL_RGB8
 // PBR view: ORM 8, emissive 9, environment 10, BRDF table 11.
 constexpr GLenum kTexture13 = 0x84CD, kTexture14 = 0x84CE, kTexture15 = 0x84CF; // (glass: the back faces' depth, the scene colour and depth; a micro level's program: 6, 7, 5)
-constexpr GLint kCardUnit = 18; // (a drag of steps, render/CardShader.h; 17: GrabWeights::kUnit, 19: its map, GrabWeights::kMapUnit)
 constexpr GLint kWaitUnit = 16; // (the strokes that wait for the mesh, kWaitSH: past every other sampler, of either program)
 constexpr GLenum kTexture8 = 0x84C8, kTexture9 = 0x84C9, kTexture10 = 0x84CA, kTexture11 = 0x84CB;
 constexpr GLenum kRgba16f = 0x881A, kRgb16f = 0x881B, kRg16f = 0x822F, kRg = 0x8227, kRepeat = 0x2901, kMaxLevel = 0x813D;
