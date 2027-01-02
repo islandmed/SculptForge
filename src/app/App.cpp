@@ -2609,8 +2609,10 @@ void App::dispatchEvent(const SDL_Event& event) {
         // Strokes and navigation start only on the canvas, never on the shell around it.
         // (Nor under a floating window the pointer only now reached: ImGui's hover is a frame behind, #161.)
         // (Nor while the S / U / I / O pop-up follows the pointer: that click keeps or cancels the value.)
-        if (!io.WantCaptureMouse && canvasRect().contains(e.button.x, e.button.y) &&
-            !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !PickerUi::sliderGrabsPress() && !pressSpent_) {
+        const bool forTheView = !io.WantCaptureMouse && !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !PickerUi::sliderGrabsPress() && !pressSpent_;
+        // (Split view: pressed in the other pane, which no move has made the working one yet: a tap, or the moves are held behind a stroke still being laid.)
+        if (forTheView && !heldButtonDown()) splitToPointer(e.button.x, e.button.y);
+        if (forTheView && canvasRect().contains(e.button.x, e.button.y)) {
             mouseClicks_ = e.button.clicks;
             pointerEventNs_ = e.button.timestamp; // (the pen predictor's first sample)
             onMouseDown(e.button.x, e.button.y, e.button.button);
@@ -2809,10 +2811,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     cancelCameraMove(); // the orientation widget's eased turn ends where it is: a stroke or drag never runs under a moving view
     mouseX_ = x;
     mouseY_ = y;
-    if (uiPrefs_.splitView && drag_ == Drag::None && !ImGui::GetIO().WantCaptureMouse) { // (a press with no move before it: a tap)
-        const int pane = splitPaneAt(x, y);
-        if (pane >= 0) splitActivate(pane);
-    }
+    splitToPointer(x, y); // (a press with no move before it: a tap)
     const SDL_Keymod mod = inputMods();
     const SDL_Keymod nav = inputMods(false); // (navigation ignores the stroke popup's latched Smooth / Mask / Select)
     // A pen button is already driving the view: touching down with the tip keeps navigating.
@@ -3060,10 +3059,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         return;
     }
     // Split view: the pane the pointer moves into is the working view (not in the middle of a drag or stroke, nor over the UI).
-    if (uiPrefs_.splitView && drag_ == Drag::None && !ImGui::GetIO().WantCaptureMouse) {
-        const int pane = splitPaneAt(x, y);
-        if (pane >= 0) splitActivate(pane);
-    }
+    splitToPointer(x, y);
     // (A driver's stray mouse events beside the pen's never get here: strayMouseMotion.) A pen that went quiet
     // without saying it left (some drivers never do) hands the cursor back to the mouse.
     // A view drag a mouse button began (a compositor that maps the pen's barrel buttons to a right / middle click, KDE's

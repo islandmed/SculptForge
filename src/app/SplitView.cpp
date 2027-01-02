@@ -79,6 +79,13 @@ void App::splitActivate(int pane) {
     redrawIn(0.0);
 }
 
+// The pane under the pointer becomes the working view. Not for a held press being replayed: it brings its own pane's camera and canvas, and the pointer may be
+// in the other pane by now (the two would change places, or one take the other's view).
+void App::splitToPointer(float x, float y) {
+    if (!uiPrefs_.splitView || replayingHeld_ || drag_ != Drag::None || ImGui::GetIO().WantCaptureMouse) return;
+    if (const int pane = splitPaneAt(x, y); pane >= 0) splitActivate(pane);
+}
+
 // A fixed lens: the same directions as view.front / view.right / view.top (Input.cpp), orthographic.
 static void splitLensApply(Camera& c, int lens) {
     if (lens <= 0) return;

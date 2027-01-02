@@ -2402,6 +2402,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(edge_lone_half_1920 edge_lone_half --size 1920x1080) # the Timeline tab at the bottom, the lone brushes line (a 0.16.8 report)
     sculptforge_ui_test(split_view_1440 split_view --size 1440x900) # View > Split view: both panes, the divider, the chips
     sculptforge_ui_test(split_view_2880 split_view --size 2880x1800)
+    sculptforge_ui_test(split_view_press_waits_2880 split_view_press_waits --size 2880x1800) # a press in the other pane behind a stroke still being worked out
     sculptforge_ui_test(export_fbx_plain_1440 export_fbx_plain --size 1440x900) # File > Export FBX... beside the Unreal export
     sculptforge_ui_test(export_fbx_plain_2880 export_fbx_plain --size 2880x1800)
     sculptforge_ui_test(quickmenu_xray_slider_1440 quickmenu_xray_slider --size 1440x900) # the Quick Menu's See-through slider
@@ -2571,6 +2572,8 @@ if(SCULPTFORGE_BUILD_TESTS)
                          ENVIRONMENT "SF_BRUSH_LIST_MS=0.2;SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=25;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_undo_first_stroke PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=100")
+    set_tests_properties(ui_split_view_press_waits ui_split_view_press_waits_2880 ui_split_view_press_window PROPERTIES # (the reference unthinned)
+                         ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=60;SF_STROKE_BACKLOG=0")
     set_tests_properties(ui_async_stroke_press_waits PROPERTIES
                          ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=40")
     set_tests_properties(ui_async_stroke_press_pen ui_async_stroke_press_alt ui_async_stroke_press_ctrl PROPERTIES # (slow enough that the pen / key is up first)

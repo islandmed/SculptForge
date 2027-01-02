@@ -1,0 +1,107 @@
+# cold
+# Split view: a stroke is still being worked out, a second one waits, and a third is pressed in the other pane. It was dropped: while a press waits the pointer's
+# moves wait too, so its pane was not the working one and the press counted as beside the view. All three land as the same strokes do one after
+# the other, and each pane keeps its own view wherever the pointer is when they do. (SF_BACKGROUND_DABS, SF_DAB_DELAY_MS: a slow stroke thread.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+interactive_strokes on
+expect_value background_dabs == 1
+key f
+wait_idle 30
+brush_size 30
+key shift+v
+expect_value split_view == 1
+expect_value split_lens_second == 1
+camera 30 -10
+remember split_second_u ru
+remember split_second_v rv
+remember split_first_u lu
+remember split_first_v lv
+hover_window $ru $rv
+expect_value split_active == 1
+remember camera_yaw_tenth yawright
+hover_window $lu $lv
+expect_value split_active == 0
+remember camera_yaw_tenth yawleft
+expect_value camera_yaw_tenth != $yawright
+snapshot
+
+# One after the other.
+hover_window $ru $rv
+drag $ru-0.05 $rv-0.04 $ru+0.05 $rv-0.04 0.3
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 1
+drag $ru-0.04 $rv+0.04 $ru+0.02 $rv+0.04 0.2
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 2
+hover_window $lu $lv
+drag $lu-0.04 $lv+0.02 $lu+0.03 $lv+0.05 0.2
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 3
+expect_value moved > 100
+snapshot # (from here on: the strokes as they must be)
+key ctrl+z
+wait_value undo_steps == 2 30
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+expect_value moved > 100
+
+# The second waits for the first, the third is pressed in the other pane.
+hover_window $ru $rv
+drag $ru-0.05 $rv-0.04 $ru+0.05 $rv-0.04 0.3
+expect_value stroke_draining == 1
+drag $ru-0.04 $rv+0.04 $ru+0.02 $rv+0.04 0.2
+expect_value stroke_draining == 1
+expect_value undo_steps == 0
+drag $lu-0.04 $lv+0.02 $lu+0.03 $lv+0.05 0.2
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 3
+expect_value moved_max == 0
+hover_window $lu $lv
+expect_value split_active == 0
+expect_value camera_yaw_tenth == $yawleft
+expect_value camera_ortho == 0
+hover_window $ru $rv
+expect_value split_active == 1
+expect_value camera_yaw_tenth == $yawright
+expect_value camera_ortho == 1
+key ctrl+z
+wait_value undo_steps == 2 30
+key ctrl+z
+wait_value undo_steps == 1 30
+key ctrl+z
+wait_value undo_steps == 0 30
+wait_idle 30
+
+# The pointer is in the other pane when the second one gets its turn: the panes do not change places.
+hover_window $ru $rv
+drag $ru-0.05 $rv-0.04 $ru+0.05 $rv-0.04 0.3
+expect_value stroke_draining == 1
+drag $ru-0.04 $rv+0.04 $ru+0.02 $rv+0.04 0.2
+expect_value undo_steps == 0
+hover_window $lu $lv
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 2
+hover_window $lu $lv
+expect_value split_active == 0
+expect_value camera_yaw_tenth == $yawleft
+expect_value camera_ortho == 0
+hover_window $ru $rv
+expect_value split_active == 1
+expect_value camera_yaw_tenth == $yawright
+expect_value camera_ortho == 1
+shot split_press_waits
+hover_window $lu $lv
+drag $lu-0.04 $lv+0.02 $lu+0.03 $lv+0.05 0.2
+wait_value strokes_waiting == 0 60
+wait_idle 30
+expect_value undo_steps == 3
+expect_value moved_max == 0
