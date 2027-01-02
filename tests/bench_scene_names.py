@@ -6,7 +6,11 @@ import json, os, subprocess, sys
 
 app, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)
-env = {"SDL_VIDEO_DRIVER": "offscreen", "SF_NO_UPDATE_CHECK": "1", "PATH": "/usr/bin:/bin"}
+# Windows keeps its environment (its temp folder too, where the scene is written) and SDL's own video driver: the offscreen
+# driver needs EGL there, which CI's Mesa doesn't bring (as in bench_pack_run). Elsewhere: offscreen, with a bare PATH.
+env = dict(os.environ, SF_NO_UPDATE_CHECK="1")
+if os.name != "nt":
+    env = {"SDL_VIDEO_DRIVER": "offscreen", "SF_NO_UPDATE_CHECK": "1", "PATH": "/usr/bin:/bin"}
 bad = subprocess.run([app, "--benchmark", "standard-nope"], capture_output=True, text=True, env=env, timeout=30)
 assert bad.returncode == 1, f"an unknown scene should exit 1, got {bad.returncode}"
 for name in ("standard-15m", "standard-33m", "standard-100m", "core-100m", "core-200m", "core-400m", "core-800m"):

@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <vector>
 
@@ -511,6 +512,17 @@ bool ScreenPicture::atHand(int width, int height, const glm::ivec2& picture, boo
     return surface_.atHand({w_, h_}, picture);
 }
 
+// SF_PICTURE_AHEAD=begun: what was begun on the card ahead is begun again at the press and compared; begun-old: and never thrown away (the control, which must see an old one).
+static std::string_view aheadTest() {
+    static const char* v = std::getenv("SF_PICTURE_AHEAD");
+    return v ? v : "";
+}
+
+// What a stroke may have been begun on ahead is no more.
+void ScreenPicture::drawnOver() {
+    if (aheadTest() != "begun-old") surface_.stale();
+}
+
 bool ScreenPicture::take(GLuint drawFbo, GLuint resolveFbo, int width, int height, const glm::ivec4& rect, const std::function<bool()>& facts) {
     static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '1'; }(); // (tests: a driver that can't)
     if (never) failed_ = true;
@@ -523,6 +535,7 @@ bool ScreenPicture::take(GLuint drawFbo, GLuint resolveFbo, int width, int heigh
         return failed_ = true, false;
     }
     byDabs_ = byItself_ = hasBehind_ = false;
+    drawnOver();
     movedReady_ = false;
     rect_ = rect;
     painted_ = glm::ivec4(0);
@@ -621,18 +634,42 @@ bool ScreenPicture::drawFacts(const std::function<bool()>& draw) {
     return draw() && gl::GetError() == GL_NO_ERROR;
 }
 
-bool ScreenPicture::byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights) {
+static bool neverByDabs() {
     static const bool never = [] { const char* v = std::getenv("SF_PICTURE_FAIL"); return v && *v == '2'; }(); // (tests: a driver that can't do this alone)
-    if (never) neverByDabs_ = true;
-    if (never) return byDabs_ = false;
+    return never;
+}
+
+PictureSurface::Held ScreenPicture::heldFor(const glm::mat4& view, const glm::mat4& proj, bool weights) const {
     PictureSurface::Held h;
     h.color = color_, h.depth = depth_, h.width = w_, h.height = h_, h.rect = rect_, h.view = view, h.proj = proj;
     if (hasFacts_) h.facts = facts_, h.tint = tint_, h.weights = weights;
     if (hasBehind_) h.behind = behind_, h.behindDepth = behindDepth_;
-    return byDabs_ = fbo_ && surface_.begin(h);
+    return h;
+}
+
+bool ScreenPicture::byDabs(const glm::mat4& view, const glm::mat4& proj, bool weights) {
+    if (neverByDabs()) {
+        neverByDabs_ = true;
+        return byDabs_ = false;
+    }
+    const PictureSurface::Held held = heldFor(view, proj, weights);
+    if (fbo_ && aheadTest().starts_with("begun") && surface_.begunPieces() == PictureSurface::kPieces) {
+        const bool found = surface_.begin(held); // (as at any press: what was begun ahead)
+        const std::vector<float> ahead = surface_.begunWith();
+        surface_.stale();
+        const bool now = surface_.begin(held);
+        SDL_Log("picture stroke: begun on the card ahead beside begun now: %s, %zu numbers", found && now && !ahead.empty() && ahead == surface_.begunWith() ? "alike to the bit" : "NOT THE SAME", ahead.size());
+        return byDabs_ = now;
+    }
+    return byDabs_ = fbo_ && surface_.begin(held);
+}
+
+bool ScreenPicture::byDabsAhead(const glm::mat4& view, const glm::mat4& proj, bool weights, int side) {
+    return neverByDabs() || !fbo_ || surface_.beginAhead(heldFor(view, proj, weights), side);
 }
 
 bool ScreenPicture::holdAlone(GLuint drawFbo, std::vector<float>& depth) {
+    drawnOver();
     if (!alone_ || aloneW_ != w_ || aloneH_ != h_) {
         gl::ActiveTexture(GL_TEXTURE0);
         if (!alone_) gl::GenTextures(1, &alone_);
@@ -664,6 +701,7 @@ bool ScreenPicture::holdAlone(GLuint drawFbo, std::vector<float>& depth) {
 }
 
 bool ScreenPicture::holdBehind(GLuint drawFbo, GLuint resolveFbo) {
+    drawnOver();
     if ((!behindFbo_ || behindW_ != w_ || behindH_ != h_) && !makeBehind()) {
         gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
         return false;

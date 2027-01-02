@@ -128,6 +128,10 @@ public:
         bool held = false;   // it has a mask or hidden faces
         uint64_t heights = 0; // and of which heights on it (MicroMesh::revision; 0: no Micro level)
         bool parted = false; // some of them are of no triangle
+        // Room for what the first dab writes down of all of them (Ground::was, wasNrm, first): written to once here, so that the press doesn't wait for the
+        // system to hand it over page by page (36 bytes a point). Only room: nothing in it is ever read.
+        std::vector<glm::vec3> room[3];
+        bool makeRoom(size_t more); // for that many more. True: that was all
         void start(const Mesh& mesh, size_t each);
         bool take(const Mesh& mesh, size_t rows); // that many more, if they hold. True: that was all
         bool holds(const Mesh& mesh, size_t each) const;
@@ -196,6 +200,7 @@ public:
     // lay() takes the dabs where they stand: what lies outside every one of them now, none of them reaches. False: it finds their places on the mesh, up to kOff aside.
     bool stand() const { return planned(); }
     bool shows(float x, float y) const; // the surface, at this pixel, as the dabs have left it: raised past the outline, or gone where it was carved in
+    // (shows() and unseen() are asked on the main thread only: const as they are, they lay and fill a grid, and nothing guards it.)
     // It was there at this pixel when the picture was drawn, and the dabs have moved it away: what lay behind it, which nobody has seen, may be there now or not. Only the mesh knows.
     bool unseen(float x, float y) const;
     // Lays one dab: where the pen is, or, off the surface but the brush still over it, at the nearest place it shows. False: nothing there.
@@ -326,6 +331,9 @@ public:
         SymCopy copy;
     };
     std::vector<Stroke> strokes() const;
+    // (tests) How many points this stroke has at hand are not, to the bit, what the dabs of strokes() make of them from the start: place or direction.
+    size_t gridOff() const;
+    bool handedGrid() const; // (tests) this stroke's grid is the one the stroke before left
     // What a frame has to draw: the dabs since the last call, in order. With `twice` each moves a point by offset(p, image, ...): its own move and its image's,
     // both from where the point lay before this dab.
     struct News {
@@ -419,6 +427,16 @@ public:
     size_t atEdges() const { return atEdges_; } // how many dabs, shown ones too, asked it
     double atEdgeMs() const { return atEdgeMs_; }     // ... what looking took in all, and at most for one
     double atEdgeMost() const { return atEdgeMost_; }
+    // The cells an edge is looked up in, made as they are first needed: how often, ms at most, how many of the points that go along (`along`) and of coarse surfaces are in them; and of which kind (their
+    // spacing in pixels) too few were there to stand kFine pixels apart (0: of none).
+    struct EdgeCells {
+        size_t times = 0, along = 0, looked = 0, sparse = 0;
+        double most = 0.0;
+        float shortOf = 0.0f;
+        int64_t wides = 0; // what every point looked at said of how far its surface's lie apart, added up (tests: the same whether a waiting stroke is on the mesh yet or not)
+    };
+    const EdgeCells& edgeCells() const { return edgeCells_; }
+    static inline bool kEveryDab = false; // tests: at an edge a point goes through every waiting dab, also those that can't touch it
     void pickWith(std::shared_ptr<Picker> picker) { if (!(picker_ = std::move(picker))) later_ = nullptr; asking_ = {}; } // after begin(); null: what it borrows is another's from here on
 
     // A stroke begun on others' picture finds its places where that picture has them: nearly where the mesh will, and at an outline they have moved up to a tenth
@@ -546,10 +564,13 @@ private:
         // The picture as it was when they were taken: each pixel an exact place on the mesh. And every whole dab laid since, all strokes.
         std::vector<float> seen;
         struct ByPixel { // some of the points by where they were on the picture when somebody first looked for an edge (ScreenSculptNow.cpp)
-            size_t points = 0; // of how many
+            size_t points = 0, past = 0; // of how many, and after so many dabs
             float shifted = 0.0f; // Ground's then
             int wide = 0, high = 0;
             std::vector<uint32_t> from, who;
+            // The same of the coarse surfaces (MeshNow::sparse), which the points say too little of: in the same cells, and where the dabs had left them then.
+            std::vector<uint32_t> sparseFrom, sparse; // (numbers of the mesh)
+            std::vector<glm::vec3> sparseAt;
         };
         std::unique_ptr<ByPixel> byPixel;
         struct Corners { // the mesh's own points asked for at an edge, where the dabs so far leave them
@@ -560,6 +581,7 @@ private:
             };
             int strokes = 0; // that many were on the mesh when they were asked
             std::unordered_map<uint32_t, Corner> of;
+            std::unordered_map<uint32_t, Corner> beside; // the same for those asked only how far they are from their neighbour: held or not as they are themselves
         };
         std::unique_ptr<Corners> corners;
         float shifted = 0.0f; // no point has gone farther through all dabs since they were taken: each dab's longest move, added up
@@ -576,6 +598,8 @@ private:
     };
     // The dab's plane and the place the pen touches (`touched`: that place, where it is known), from how many points (`there`: the image's plane). 0: d stays as it is.
     static size_t planeOn(Ground& g, OnMesh& d, bool keep = true, const glm::vec3* touched = nullptr, size_t* there = nullptr, uint32_t step = 0);
+    // How many planeOn() with the same would have, the fewer of the two sides': no normal is asked and no plane made.
+    static size_t countOn(Ground& g, const OnMesh& d, bool keep, const glm::vec3& center, uint32_t step);
     static glm::vec3 meanPlace(Ground& g, const OnMesh& d, bool keep); // the place the pen touches, from the points round its line of sight
     // A place on that line, its distance filtered from dab to dab as the brush on the mesh has it (PickSmoother): else each dab's depth follows the pore it hits.
     glm::vec3 steady(PickSmoother& s, const glm::vec3& at, float radius) const;
@@ -593,6 +617,7 @@ private:
     std::shared_ptr<MeshNow> now_;
     mutable size_t atEdges_ = 0;
     mutable bool byMesh_ = false; // the last place() has asked it: the pixel there may show something else
+    mutable EdgeCells edgeCells_;
     mutable double atEdgeMs_ = 0.0, atEdgeMost_ = 0.0; // every look for an edge, those that didn't ask too
     bool covered(const glm::vec3& center, float reach, float pixels) const; // all within reach lies where the denser points are; then all by its image does too
     bool allThere(const glm::vec3& center, float reach, float pixels) const; // every point of the mesh within reach goes along
@@ -700,9 +725,16 @@ private:
     struct Grid;
     glm::vec3 seenAt(const glm::vec3& p) const; // toPicture(), after roam(); x far outside when behind the eye
     int stepOfGrid() const;
-    void layGrid(float r);                          // for a brush of r pixels, at the first dab
+    void layGrid(float r) const;                    // for a brush of r pixels, at the first dab
+    // The grid goes on to the stroke after: it has every point as this one's dabs left it, and that one would replay them all to get there. Taken at beginOn(),
+    // kept beside (spare_) and taken into use at the first dab, if it is the grid that dab would lay: points as far apart (all a brush's size sets), same mirror. The stroke it came from lays
+    // one again if it is ever asked, its own dabs in it (carried_ of them, its brush carriedR_).
+    mutable std::shared_ptr<Grid> spare_;
+    mutable size_t carried_ = 0;
+    mutable float carriedR_ = 0.0f;
     Rect blocksOf(float x0, float y0, float x1, float y1) const;
     void know(const Rect& blocks) const;
+    static float gridRadius(const Grid& g);
     Rect ballBox(const glm::vec3& middle, float r) const; // the blocks whose points a ball on the model can reach
     bool roamingDab(const Dab& asked, Laid* only = nullptr); // only: worked out and not laid
     glm::vec3 touched(const glm::vec3& center, float r, const glm::vec3& viewDir); // where the pen touches: the surface around its line of sight, as onMesh() has it
@@ -716,7 +748,7 @@ private:
     SymCopy copy_;
     std::shared_ptr<const SymCopy> imageOf_; // the same, for Ground::images
     glm::mat4 vp_{1.0f};
-    std::shared_ptr<Grid> grid_;
+    mutable std::shared_ptr<Grid> grid_;
     std::vector<Stroke> earlier_; // the strokes before this one on the same picture
     size_t handed_ = 0; // takeNews(): the dabs it has given
     Rect reached_[2];   // ... and the pixels of those it hasn't
@@ -726,7 +758,10 @@ private:
     std::vector<float> around_;   // the picture where the last dab looked at it
     float aside_ = 0.0f;          // the farthest a point has gone across the picture, pixels
 public:
+    static inline bool countFirst = true;                 // tests: false makes a plane of the first, coarsest set too
+    static inline size_t countedOut = 0;                  // tests: sets left after they were counted
     static inline float trySteps = 40.0f;                 // (measuring only: grid points along the brush's radius, at least)
+    static inline bool handOn = true;                     // (tests: off, every stroke lays its grid from the first drawing)
 };
 
 } // namespace sf

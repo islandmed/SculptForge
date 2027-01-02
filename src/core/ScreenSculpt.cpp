@@ -60,7 +60,7 @@ void ScreenSculpt::clear() {
     ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, doubted_ = letGo_ = false, steady_.reset();
     changed_ = {};
     for (auto& of : dabParts_) std::fill_n(of, 4, 0.0);
-    roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), earlier_.clear(), takes_.reset();
+    roams_ = twice_ = false, aside_ = 0.0f, handed_ = 0, reached_[0] = reached_[1] = {}, grid_.reset(), spare_.reset(), carried_ = 0, earlier_.clear(), takes_.reset();
     before_.clear(), shown_.clear(), kept_.clear(), notes_.clear();
     picker_.reset(), asking_ = {}, gathered_ = {}, planeStep_ = kNoStep, planeShare_ = 1.0f;
     now_.reset(), atEdges_ = 0, atEdgeMs_ = atEdgeMost_ = 0.0;
@@ -145,6 +145,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
     if (b.roams_) { // (the grid is laid anew, for this stroke's brush: the first picture and all the dabs since say where everything is)
         z0_ = z_ = b.z0_, moved_.assign(z0_.size(), 0.0f);
         earlier_ = b.strokes(), aside_ = b.aside_, takes_ = b.takes_;
+        if (handOn && b.grid_ && b.grid_.use_count() == 1) b.carried_ = b.laid_.size(), b.carriedR_ = gridRadius(*b.grid_), spare_ = std::move(b.grid_);
         return;
     }
     const std::span<const float> moved = b.moved();
@@ -157,6 +158,7 @@ void ScreenSculpt::beginOn(const ScreenSculpt& b) {
 
 bool ScreenSculpt::shows(float x, float y) const {
     if (!(x >= 0.0f && y >= 0.0f && x < float(v_.width) && y < float(v_.height))) return false;
+    if (!grid_ && carried_) layGrid(carriedR_); // (its grid went on to the stroke after: one of its own again)
     if (!roams_ || grid_) return depthNow(x, y) > kBackground;
     // (No dab of this one has found anything: as the strokes before it left the picture.)
     if (earlier_.empty()) return z_[size_t(int(y)) * size_t(v_.width) + size_t(int(x))] > kBackground;

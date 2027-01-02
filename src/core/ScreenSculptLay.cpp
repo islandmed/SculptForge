@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <limits>
 #include <mutex>
+#include <utility>
 
 namespace sf {
 
@@ -403,7 +404,14 @@ void ScreenSculpt::Taken::start(const Mesh& mesh, size_t every) {
     each = size_t(1) << level, points = mesh.vertexCount(), stamp = mesh.dirty() ? 0 : mesh.changeStamp, heights = heightsOf(mesh), parted = false;
     const size_t rows = (points + each - 1) >> level;
     who.reserve(rows), pos.reserve(rows), nrm.reserve(rows);
+    for (std::vector<glm::vec3>& r : room) r.clear(), r.reserve(rows);
     if (held) weights.reserve(rows), leans.reserve(rows);
+}
+
+bool ScreenSculpt::Taken::makeRoom(size_t more) {
+    const size_t to = std::min(who.size(), room[0].size() + more);
+    for (std::vector<glm::vec3>& r : room) r.resize(to);
+    return to == who.size();
 }
 
 bool ScreenSculpt::Taken::take(const Mesh& mesh, size_t more) {
@@ -460,6 +468,8 @@ void ScreenSculpt::ground(const Mesh& mesh, size_t each, const Dab* brush, const
         taken->take(mesh, rows);
         whole = !taken->parted;
         g->who = std::move(taken->who), g->pos = std::move(taken->pos), g->nrm = std::move(taken->nrm);
+        g->was = std::move(taken->room[0]), g->wasNrm = std::move(taken->room[1]), g->first = std::move(taken->room[2]);
+        g->was.clear(), g->wasNrm.clear(), g->first.clear(); // (empty as ever: only their room stays)
         known = weight && taken->held && !edges && !imageWeight;
         if (known) g->weights = std::move(taken->weights), g->leans = std::move(taken->leans);
     } else {
@@ -897,6 +907,10 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
     uint32_t step = anew ? Step::with(0, double(ground_->of), double(enough)) : before;
     Under u;
     size_t fewest = 0;
+    // (Counted from few: rather one step too short than one too far.)
+    const auto denser = [&] { return step > 0 ? std::min(step - 1, Step::with(step, double(fewest) + 2.0 * std::sqrt(double(fewest)) + 2.0, double(enough))) : 0; };
+    // The first set is nearly always too coarse. Of the points that go along it is only counted: a denser one has all of its points and asks their normals anyway.
+    bool count = anew && countFirst;
     // Sliding on to denser ground there is no jump: a dab that lists far more than its plane needs takes a coarser set before it asks for any of them. Once: after
     // that it is counted, not reckoned.
     constexpr double kFarTooMany = 3.0;
@@ -917,6 +931,11 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
                 continue;
             }
         } else {
+            if (std::exchange(count, false) && step > least && (fewest = countOn(*ground_, d, !shown, at, step)) < enough) {
+                ++countedOut;
+                step = denser();
+                continue;
+            }
             upright(d, at, !shown, step);
         }
         u.on = planeOn(u.asked ? asking_.near : *ground_, d, !u.asked && !shown, &at, &u.there, u.asked ? 0 : step);
@@ -927,8 +946,7 @@ ScreenSculpt::Under ScreenSculpt::planeUnder(OnMesh& d, const glm::vec3& at, flo
             if (!asks || !asking_.could) break;
             asking_.mesh = asking_.could;
         }
-        // (Counted from few: rather one step too short than one too far.)
-        step = step > 0 ? std::min(step - 1, Step::with(step, double(fewest) + 2.0 * std::sqrt(double(fewest)) + 2.0, double(enough))) : 0;
+        step = denser();
     }
     if (!shown && u.asked && gathered_.asked > 0) planeShare_ = std::clamp(float(fewest) / float(gathered_.asked), 0.05f, 1.0f);
     if (shown) asking_.mesh = was, planeStep_ = before;
@@ -1108,6 +1126,38 @@ glm::vec3 ScreenSculpt::meanPlace(Ground& g, const OnMesh& d, bool keep) {
             center += d.ray * std::clamp(to, -kOff * k.r, kOff * k.r);
         }
     return center;
+}
+
+size_t ScreenSculpt::countOn(Ground& g, const OnMesh& d, bool keep, const glm::vec3& center, uint32_t step) {
+    const PlaneKernel& k = d.kernel;
+    if (step <= 4 * levelOf(g.each)) step = 0;
+    const bool sides = g.twice && g.sides;
+    const std::vector<uint32_t>& around = g.near(center, std::max(d.reach(), (1.0f + kOff) * k.r), keep);
+    struct Many {
+        size_t own = 0, image = 0;
+        bool holds = false; // one of the pen's own weighs something: else planeOn() has none
+    };
+    std::vector<Many> parts((around.size() + kPart - 1) / kPart);
+    poolFor(around.size(), [&](size_t b, size_t e) {
+        Many m;
+        const auto far = [&](const glm::vec3& x) {
+            const glm::vec3 o = x - center;
+            return glm::dot(o, o);
+        };
+        for (size_t n = b; n < e; ++n) {
+            const uint32_t i = around[n], t = !sides || g.twin.empty() ? i : g.twin[i];
+            const float own = far(g.pos[i]);
+            const bool here = own < k.r * k.r, there = sides && far(g.copy.point(g.pos[t])) < k.r * k.r;
+            if ((!here && !there) || !g.kept(i, step)) continue;
+            if (here && !g.gone(i)) ++m.own, m.holds = m.holds || brushFalloff(std::sqrt(own), k.r, k.focal) > 0.0f;
+            if (there && !g.goneThere(t)) ++m.image;
+        }
+        parts[b / kPart] = m;
+    }, kPart);
+    Many all;
+    for (const Many& m : parts) all.own += m.own, all.image += m.image, all.holds = all.holds || m.holds;
+    if (!all.holds) all.own = 0;
+    return all.image > 0 ? std::min(all.own, all.image) : all.own;
 }
 
 size_t ScreenSculpt::planeOn(Ground& g, OnMesh& d, bool keep, const glm::vec3* touched, size_t* there, uint32_t step) {
