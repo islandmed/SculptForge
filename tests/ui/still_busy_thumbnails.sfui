@@ -1,0 +1,7 @@
+# cold
+# As still_busy_names, for the brush shelf's thumbnails: the line says how many were made and which was the slowest. It ends in that failure on purpose:
+# ctest wants the line (CMakeLists.txt, ui_still_busy_thumbnails).
+run new_sphere subdivisions=3
+wait_idle 60
+hold_busy thumbnails
+wait_idle 0.5

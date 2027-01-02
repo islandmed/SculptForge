@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <system_error>
 
@@ -105,10 +106,19 @@ size_t ThumbnailCache::runningThreads() const {
 bool ThumbnailCache::busy() const { return !queue_.empty() || !jobs_.empty() || !renders_.empty(); }
 
 std::string ThumbnailCache::workLeft() const {
-    return std::to_string(queue_.size()) + " waiting, " + std::to_string(jobs_.size()) + " being made, " + std::to_string(renders_.size()) + " to draw";
+    const auto seconds = [](double v) {
+        char text[32];
+        std::snprintf(text, sizeof text, "%.1f s", v);
+        return std::string(text);
+    };
+    std::string s = std::to_string(queue_.size()) + " waiting, " + std::to_string(jobs_.size()) + " being made";
+    for (const Job& j : jobs_) s += (&j == &jobs_.front() ? ": " : ", ") + j.what + " for " + seconds(double(SDL_GetTicksNS() - j.since) * 1e-9);
+    s += ", " + std::to_string(renders_.size()) + " to draw, " + std::to_string(made_) + " made";
+    if (made_) s += ", the slowest " + slowestWhat_ + " in " + seconds(slowest_);
+    return s;
 }
 
-ImTextureID ThumbnailCache::request(const std::string& key, Producer produce, bool diskCache) {
+ImTextureID ThumbnailCache::request(const std::string& key, std::string what, Producer produce, bool diskCache) {
     auto it = entries_.find(key);
     if (it != entries_.end()) {
         it->second.used = frame_;
@@ -138,7 +148,7 @@ ImTextureID ThumbnailCache::request(const std::string& key, Producer produce, bo
     }
     if (const int frame = ImGui::GetFrameCount(); frame != queueFrame_) queueFrame_ = frame, queueAt_ = 0;
     queueAt_ = std::min(queueAt_, queue_.size());
-    queue_.emplace(queue_.begin() + std::ptrdiff_t(queueAt_++), key, std::move(produce));
+    queue_.insert(queue_.begin() + std::ptrdiff_t(queueAt_++), Wanted{key, std::move(what), std::move(produce)});
     return ImTextureID(0);
 }
 
@@ -167,7 +177,7 @@ ImTextureID ThumbnailCache::brush(int brushType, const BrushToolSettings* look) 
     const bool shows = look && brushType != kPaintBrush && brushTakesAlpha(BrushType(brushType)) && hasAlphaLook(*look);
     const BrushToolSettings settings = shows ? *look : BrushToolSettings();
     return request(
-        brushKey(brushType, look),
+        brushKey(brushType, look), brushType == kPaintBrush ? std::string("brush Paint") : std::string("brush ") + brushName(BrushType(brushType)),
         [brushType, shows, settings] {
             Result r;
             AlphaLook alphaLook;
@@ -195,7 +205,7 @@ void ThumbnailCache::forgetKey(const std::string& key) {
     }
     if (auto e = entries_.find(key); e != entries_.end() && e->second.state != State::Running) {
         if (e->second.tex) gl::DeleteTextures(1, &e->second.tex);
-        queue_.erase(std::remove_if(queue_.begin(), queue_.end(), [&](const auto& q) { return q.first == key; }), queue_.end());
+        queue_.erase(std::remove_if(queue_.begin(), queue_.end(), [&](const Wanted& q) { return q.key == key; }), queue_.end());
         entries_.erase(e);
     }
 }
@@ -216,7 +226,7 @@ ImTextureID ThumbnailCache::recipe(const BrushRecipe& recipe, const BrushToolSet
     const bool shows = look && hasAlphaLook(*look);
     const BrushToolSettings settings = shows ? *look : BrushToolSettings();
     return request(
-        recipeKey(recipe, look),
+        recipeKey(recipe, look), "brush " + recipe.name,
         [recipe, shows, settings] {
             Result r;
             AlphaLook alphaLook;
@@ -246,7 +256,7 @@ ImTextureID ThumbnailCache::vdm(const std::shared_ptr<const VectorDisplacement>&
         h = fnv1a64(std::string_view(reinterpret_cast<const char*>(&v), sizeof v), h);
     }
     return request(
-        "vdm|" + hex64(h) + "|" + std::to_string(kThumbnailVersion),
+        "vdm|" + hex64(h) + "|" + std::to_string(kThumbnailVersion), "vdm " + vdm->name,
         [vdm] {
             // One stamp on a fine plane, seen from above at an angle (the stamp's top is away from the camera).
             Result r;
@@ -302,7 +312,7 @@ ImTextureID ThumbnailCache::alpha(const BrushAlpha& alpha) {
         h = fnv1a64(std::string_view(reinterpret_cast<const char*>(&v), sizeof v), h);
     }
     return request(
-        "alpha|" + hex64(h),
+        "alpha|" + hex64(h), "alpha " + alpha.name,
         [alpha] {
             Result r;
             r.image = alphaTile(alpha);
@@ -313,7 +323,7 @@ ImTextureID ThumbnailCache::alpha(const BrushAlpha& alpha) {
 
 ImTextureID ThumbnailCache::namedAlpha(const std::string& name) {
     return request(
-        "builtinalpha|" + name,
+        "builtinalpha|" + name, "alpha " + name,
         [name] {
             Result r;
             BrushAlpha a;
@@ -329,7 +339,7 @@ ImTextureID ThumbnailCache::material(int litsphere) {
     const std::string key =
         "material|" + (litsphere < 0 ? std::string("Studio") : litsphereKey(litsphere)) + "|" + std::to_string(kThumbnailVersion);
     return request(
-        hex64(fnv1a64(key)),
+        hex64(fnv1a64(key)), "material " + std::to_string(litsphere),
         [litsphere] {
             Result r;
             r.mesh = std::make_unique<Mesh>(makeIcosphere(5, kBallRadius));
@@ -345,7 +355,7 @@ ImTextureID ThumbnailCache::material(int litsphere) {
 ImTextureID ThumbnailCache::primitive(int primitive) {
     const std::string key = "primitive|" + std::to_string(primitive) + "|" + std::to_string(kThumbnailVersion);
     return request(
-        hex64(fnv1a64(key)),
+        hex64(fnv1a64(key)), "primitive " + std::to_string(primitive),
         [primitive] {
             Result r;
             switch (Primitive(primitive)) {
@@ -384,7 +394,7 @@ ImTextureID ThumbnailCache::insertSetItem(const std::string& file, int object) {
     if (!s.exists) return ImTextureID(0);
     const std::string key = fileThumbnailKey("setobject" + std::to_string(object), file, s.size, s.mtime, kPixels);
     return request(
-        key,
+        key, "an insert set's item",
         [file, object] {
             Result r;
             Mesh m;
@@ -406,7 +416,7 @@ ImTextureID ThumbnailCache::file(const std::string& path) {
     const std::string kind = project ? "project" : image || exr ? "image" : "mesh";
     const std::string key = fileThumbnailKey(kind, path, s.size, s.mtime, kPixels);
     return request(
-        key,
+        key, "a file's",
         [path, image, project, exr] {
             Result r;
             std::string err;
@@ -495,7 +505,7 @@ void ThumbnailCache::pump(Renderer& renderer) {
     ++frame_;
     // Requests not seen for a while (scrolled away, picker closed) leave the queue.
     for (auto it = queue_.begin(); it != queue_.end();) {
-        auto e = entries_.find(it->first);
+        auto e = entries_.find(it->key);
         if (e == entries_.end() || e->second.used + 30 < frame_) {
             if (e != entries_.end()) entries_.erase(e);
             it = queue_.erase(it);
@@ -504,10 +514,15 @@ void ThumbnailCache::pump(Renderer& renderer) {
         }
     }
     while (jobs_.size() < kMaxJobs && !queue_.empty()) {
-        auto [key, produce] = std::move(queue_.front());
+        Wanted w = std::move(queue_.front());
         queue_.pop_front();
-        entries_[key].state = State::Running;
-        jobs_.push_back({key, std::async(std::launch::async, std::move(produce))});
+        entries_[w.key].state = State::Running;
+        jobs_.push_back({w.key, std::move(w.what), SDL_GetTicksNS(), std::async(std::launch::async, [make = std::move(w.produce)] {
+                             const uint64_t t0 = SDL_GetTicksNS();
+                             Result r = make();
+                             r.seconds = double(SDL_GetTicksNS() - t0) * 1e-9;
+                             return r;
+                         })});
     }
     for (auto it = jobs_.begin(); it != jobs_.end();) {
         if (!ready(it->result)) {
@@ -515,6 +530,8 @@ void ThumbnailCache::pump(Renderer& renderer) {
             continue;
         }
         Result r = it->result.get();
+        ++made_;
+        if (r.seconds >= slowest_) slowest_ = r.seconds, slowestWhat_ = it->what;
         if (r.mesh) {
             if (auto e = entries_.find(it->key); e != entries_.end()) e->second.state = State::Rendering;
             renders_.emplace_back(it->key, std::move(r));
