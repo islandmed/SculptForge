@@ -1,0 +1,30 @@
+# pen_land_after_panel.sfui on a slow frame (a heavy model): the pen still touches a panel, and its lift from there and its landing
+# on the model arrive in one frame. ImGui had not worked through the lift yet and said a button was held, so the press stayed the
+# panel's and the first stroke did nothing.
+run ui_look look=classic layout=classic
+wait 0.2
+run new_sphere subdivisions=5
+key f
+wait 0.3
+pen_tap "Clay##brush.clay"
+expect_value brush_type == 1
+
+snapshot
+remember undo_steps u0
+pen_tap "Clay##brush.clay" hold
+pen_press 0.40 0.45 0.8 land
+pen_sample 0.50 0.45 0.8
+pen_sample 0.60 0.45 0.8
+pen_lift
+expect_value undo_steps == $u0+1
+expect_value moved_sum > 0
+expect_value brush_type == 1
+shot one-frame-stroke
+key ctrl+z
+
+# The next press is an ordinary one again.
+remember undo_steps u1
+pen_press 0.40 0.55 0.8 land
+pen_sample 0.55 0.55 0.8
+pen_lift
+expect_value undo_steps == $u1+1

@@ -435,7 +435,8 @@
 //   pen_press U V [P]        the pen moves to a point on the model and touches down (pressure P, default 0.5), and
 //                            stays down until pen_lift
 //   pen_press U V P land     the same as a pen without hover lands (an Apple Pencil on most iPads): its first motion there and the
-//                            touch come in one frame, straight from wherever it lifted last
+//                            touch come in one frame, straight from wherever it lifted last; still down there (pen_tap ... hold):
+//                            its lift comes in that frame too
 //   pen_sample U V P         one sample of the touching pen: its motion to a point on the model, then pressure P
 //                            (SDL's order on every platform)
 //   pen_lift                 the touching pen lifts
@@ -7599,23 +7600,25 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::PenTap: {
-        // pen_tap LABEL [enter]: a quick tap on the item, down and up within one frame (a pen's tap is often shorter
+        // pen_tap LABEL [enter] [hold]: a quick tap on the item, down and up within one frame (a pen's tap is often shorter
         // than a frame at 240 samples a second); enter: the pen only now comes into range there, no hover before it.
         if (!need(1)) return false;
         const std::string label = w[1];
         const bool enter = std::find(w.begin() + 2, w.end(), "enter") != w.end();
+        const bool hold = std::find(w.begin() + 2, w.end(), "hold") != w.end(); // (stays down: pen_press ... land lifts it)
         auto centre = std::make_shared<ImVec2>();
         steps_.push_back([this, line, label, centre](float t) {
             if (findItem(label, *centre)) return true;
             if (t > 3.0f) fail(line, notFound(label));
             return t > 3.0f;
         });
-        run([this, centre, enter] {
+        run([this, centre, enter, hold] {
             if (enter && penIn_) penProximity(false);
             if (!penIn_) penProximity(true);
             penMove(centre->x, centre->y);
             penTouch(true, false);
             penPressure(0.3f);
+            if (hold) return;
             penTouch(false, false);
             penPressure(0.0f);
         });
@@ -8351,6 +8354,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const bool land = std::find(w.begin() + 3, w.end(), "land") != w.end();
         run([this, u, v, land, pressure] {
             if (!penIn_) penProximity(true);
+            if (land && penDown_) { // (a slow frame: the lift from the panel and the landing arrive together)
+                penTouch(false, false);
+                penPressure(0.0f);
+            }
             const ImVec2 p = onModel(u, v);
             penMove(p.x, p.y);
             if (!land) return;
