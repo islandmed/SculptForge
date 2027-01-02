@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-02T04:37:02Z",
+ "updated": "2027-01-02T07:37:02Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-12-04",
@@ -8,11 +8,11 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 2721
+     "visits": 2730
     },
     {
      "name": "Japan",
-     "visits": 832
+     "visits": 833
     },
     {
      "name": "France",
@@ -20,7 +20,7 @@
     },
     {
      "name": "Canada",
-     "visits": 785
+     "visits": 786
     },
     {
      "name": "United Kingdom",
@@ -28,7 +28,7 @@
     },
     {
      "name": "Brazil",
-     "visits": 708
+     "visits": 710
     },
     {
      "name": "Germany",
@@ -70,7 +70,7 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 3866
+     "visits": 3873
     },
     {
      "name": "youtube.com",
@@ -109,12 +109,12 @@
      "visits": 52
     },
     {
-     "name": "reddit.com",
-     "visits": 44
+     "name": "x",
+     "visits": 46
     },
     {
-     "name": "x",
-     "visits": 43
+     "name": "reddit.com",
+     "visits": 44
     },
     {
      "name": "Yandex",
@@ -122,7 +122,7 @@
     },
     {
      "name": "t.co",
-     "visits": 38
+     "visits": 40
     },
     {
      "name": "facebook.com",
@@ -132,7 +132,7 @@
    "campaigns": [
     {
      "name": "bio",
-     "visits": 56
+     "visits": 59
     },
     {
      "name": "after-download",
@@ -191,15 +191,15 @@
      "visits": 3
     }
    ],
-   "direct": 3020,
+   "direct": 3022,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 1750
+     "clicks": 1753
     },
     {
      "name": "macOS",
-     "clicks": 262
+     "clicks": 263
     },
     {
      "name": "Linux",
@@ -207,7 +207,7 @@
     },
     {
      "name": "Releases page",
-     "clicks": 123
+     "clicks": 124
     },
     {
      "name": "Bridge plug-in",
@@ -219,15 +219,15 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 10350
+     "visits": 10359
     },
     {
      "name": "Japan",
-     "visits": 3723
+     "visits": 3724
     },
     {
      "name": "Brazil",
-     "visits": 3301
+     "visits": 3303
     },
     {
      "name": "Germany",
@@ -235,7 +235,7 @@
     },
     {
      "name": "Canada",
-     "visits": 2799
+     "visits": 2800
     },
     {
      "name": "France",
@@ -275,13 +275,13 @@
     },
     {
      "name": "Vietnam",
-     "visits": 989
+     "visits": 992
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 15979
+     "visits": 15986
     },
     {
      "name": "youtube.com",
@@ -351,7 +351,7 @@
     },
     {
      "name": "bio",
-     "visits": 77
+     "visits": 80
     },
     {
      "name": "topbar-heart",
@@ -402,11 +402,11 @@
      "visits": 8
     }
    ],
-   "direct": 11351,
+   "direct": 11353,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 8386
+     "clicks": 8389
     },
     {
      "name": "Bridge plug-in",
@@ -414,7 +414,7 @@
     },
     {
      "name": "macOS",
-     "clicks": 1294
+     "clicks": 1295
     },
     {
      "name": "Linux",
@@ -422,7 +422,7 @@
     },
     {
      "name": "Releases page",
-     "clicks": 868
+     "clicks": 869
     },
     {
      "name": "Other",
