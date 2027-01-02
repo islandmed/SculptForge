@@ -47,6 +47,49 @@ TEST(pressure_curve_soft_and_firm) {
     }
 }
 
+// The iPad's default is Soft. A Linear saved by a version before that is the old default, not a choice: Soft, once. What is
+// chosen afterwards stays, Linear too; a curve that was changed is never touched; the other systems keep Linear.
+TEST(pencil_curve_default_only_where_untouched) {
+    const auto load = [](const Json& j, bool pencil) { TabletSettings t; fromJson(j, t, pencil); return t.curve; };
+    TabletSettings linear;
+    linear.curve = PressureCurve::linear();
+    const Json before = toJson(linear, false); // as every version until now saved it: no mark
+    CHECK(near(load(before, true).gamma, PressureCurve::soft().gamma));
+    CHECK(load(before, false).isLinear());
+    CHECK(load(toJson(linear, true), true).isLinear()); // chosen by hand since
+
+    TabletSettings own;
+    own.curve = PressureCurve::linear();
+    own.curve.fullAt = 0.6f;
+    CHECK(near(load(toJson(own, false), true).gamma, 1.0f));
+    CHECK(near(load(toJson(own, false), true).fullAt, 0.6f));
+    own.curve = PressureCurve::firm();
+    CHECK(near(load(toJson(own, false), true).gamma, PressureCurve::firm().gamma));
+
+    // A second start reads what the first one wrote: the changed default and a Linear chosen afterwards both stay.
+    TabletSettings t;
+    fromJson(before, t, true);
+    CHECK(near(load(toJson(t, true), true).gamma, PressureCurve::soft().gamma));
+    t.curve = PressureCurve::linear();
+    fromJson(toJson(t, true), t, true);
+    CHECK(load(toJson(t, true), true).isLinear());
+
+    // An iPad's settings taken to another system leave that system's curve as it is.
+    t.curve = PressureCurve::firm();
+    TabletSettings ipad;
+    ipad.curve = PressureCurve::soft();
+    fromJson(toJson(ipad, true), t, false);
+    CHECK(near(t.curve.gamma, PressureCurve::firm().gamma));
+
+    // Full force is still full strength, no force none, and an ordinary press (about .24) gives clearly more than before.
+    const PressureCurve soft = PressureCurve::soft();
+    CHECK(near(soft.apply(1.0f), 1.0f));
+    CHECK(near(soft.apply(0.0f), 0.0f));
+    CHECK(soft.apply(0.24f) > 0.4f && soft.apply(0.24f) < 0.5f);
+
+    CHECK(near(TabletSettings().curve.gamma, kApplePencil ? PressureCurve::soft().gamma : 1.0f));
+}
+
 TEST(pressure_curve_min_max_threshold) {
     PressureCurve c;
     c.minOut = 0.2f;

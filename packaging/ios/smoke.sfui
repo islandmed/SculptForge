@@ -23,3 +23,18 @@ expect_value guide_open == 1
 expect_value guide_load_failed == 0
 expect_value guide_chapters >= 40
 shot 05-guide
+# Preferences > Tablet: the Apple Pencil starts with the Soft pressure curve, shown as chosen; Linear is one tap away.
+key shift+f1
+wait 0.3
+expect_value guide_open == 0
+run ui_look look=classic layout=classic
+wait 0.3
+click "Preferences##palette.preferences"
+click "Tablet##preferences.tablet"
+wait 0.3
+expect_value tablet_curve_gamma < 0.6
+shot 06-tablet
+click "Linear##tablet_curve"
+wait 0.2
+expect_value tablet_curve_gamma == 1
+shot 07-tablet-linear
