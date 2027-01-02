@@ -85,6 +85,7 @@
 #include "core/StrokePath.h"
 #include "core/SurfaceCursor.h"
 #include "core/Controller.h"
+#include "core/RingGuides.h"
 #include "core/SpaceMouse.h"
 #include "core/TouchGesture.h"
 #include "core/Tablet.h"
@@ -2286,6 +2287,8 @@ private:
         bool keepGroups = false, detectEdges = true, useVertexPaint = false, symmetry = true, keepOriginal = false;
         bool keepMasked = false; // Keep Masked (#43): the masked area stays as it is (core/KeepMasked.h)
         bool fuseOverlapping = false; // Fuse Overlapping Pieces (QRemeshOptions::fuseOverlapping)
+        bool wrapRings = false;       // the Guides brush wraps rings round limbs
+        int rings = 5;                // how many a Shift+drag along a limb makes
         bool closeHoles = false;      // Fill Holes First: cap the Part's open holes (core/MeshCheck.h fixHoles) before remeshing
         float projectDist = 0.02f;
         int projectBlur = 0;
@@ -2432,6 +2435,19 @@ private:
     void drawLoopPickPreview();
     std::vector<glm::vec3> guidePath_; // the curve being drawn (points on the surface)
     float guidePathLast_[2] = {0.0f, 0.0f};
+    // Wrap Rings (core/RingGuides.h): the guides brush puts rings round the limb instead. A click: one square to the limb;
+    // a drag across it: one along the stroke; a drag up or down it: one tipped towards the viewer or away; Shift+drag:
+    // Rings of them along the drag, evenly spaced.
+    bool ringsOn() const { return guidesMode_ && !guidesFold_ && retopo_.wrapRings; }
+    void ringMouseDown(const glm::vec3& at);
+    void updateRingPreview(); // the rings letting go now would add (once a frame, not per pointer event)
+    void ringRelease();
+    std::vector<SurfaceRing> ringPreview_;
+    SurfaceRing ringStart_;       // the one square to the limb where the drag began (no points: none closes there)
+    bool ringStale_ = false;      // the pointer moved since ringPreview_ was made
+    float ringFrom_[2] = {0.0f, 0.0f};
+    enum class RingAim { Open, Across, Tip } ringAim_ = RingAim::Open; // which tilt this drag has settled on
+    bool ringRow_ = false;        // Shift was held at some point of this drag (letting go of it first changes nothing)
     float curvesStrength_ = 50.0f;     // Guide Strength 0-100 (QRemeshOptions::guideStrength x 100)
     // Which guide points face the camera (drawn solid; the others faint), cached per view and guide set.
     std::vector<std::vector<uint8_t>> guideVisible_;

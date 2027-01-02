@@ -1226,6 +1226,7 @@ void App::drawQRemeshReport() {
 
 void App::drawQRemeshGuideControls() {
     const ImGuiStyle& style = ImGui::GetStyle();
+    const float x0 = ImGui::GetCursorPosX(); // line start, inside the section indent
     const float full = ImGui::GetContentRegionAvail().x;
     const float half = (full - style.ItemSpacing.x) * 0.5f;
     tray::GroupLabel(*this, "Guides");
@@ -1237,6 +1238,19 @@ void App::drawQRemeshGuideControls() {
     const size_t curves = doc_.qremeshGuides.size() - foldGuideCount(doc_.qremeshGuides);
     if (curves == 0) ImGui::TextDisabled("%s", tr("no curves"));
     else ImGui::TextDisabled(tr("%zu curves (%zu loops)"), curves, loops);
+    if (ui::Checkbox("Wrap Rings##qrings", &retopo_.wrapRings) && retopo_.wrapRings && (!guidesMode_ || guidesFold_)) setGuidesMode(true);
+    ui::HelpText("Wrap Rings", nullptr,
+                 "The Quad Remesh Guides brush wraps rings all the way round an arm, a leg or a finger. Click: one ring square to "
+                 "the limb. Drag across the limb: the ring tilts along your stroke. Drag up or down the limb: it tips towards you or "
+                 "away. Shift+drag along the limb: a row of evenly spaced rings.",
+                 kQRemeshPath);
+    ImGui::SameLine(0.0f, 0.0f);
+    ImGui::SetCursorPosX(x0 + half + style.ItemSpacing.x);
+    ImGui::SetNextItemWidth(-1);
+    ImGui::BeginDisabled(!retopo_.wrapRings);
+    tray::SliderInt("##qringcount", &retopo_.rings, 1, 24, "Rings %d");
+    ImGui::EndDisabled();
+    ui::HelpText("Rings", nullptr, "How many rings a Shift+drag along a limb makes, from where it starts to where it ends.", kQRemeshPath);
     ui::ActionButton(*this, "geometry.qremesh_guides_delete_last", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "geometry.qremesh_guides_clear", ImVec2(-1, 0));
@@ -1253,6 +1267,7 @@ std::string App::leaveGuides() {
     if (!guidesMode_) return "";
     guidesMode_ = false;
     guidePath_.clear();
+    ringPreview_.clear();
     return guidesFold_ ? "Fold Guides" : "Quad Remesh Guides";
 }
 
@@ -1261,6 +1276,7 @@ void App::setGuidesMode(bool on, bool fold) {
     guidesMode_ = on;
     guidesFold_ = on && fold;
     guidePath_.clear();
+    ringPreview_.clear();
     if (on) {
         guidesFrom_ = {brush_, doc_.activeBrush, paintMode_};
         if (gizmoActive()) setGizmoMode(GizmoMode::Off);
@@ -1309,7 +1325,8 @@ int App::guideAt(float x, float y) const {
 }
 
 bool App::guideMouseDown(float x, float y, SDL_Keymod mod) {
-    if (!guidesMode_ || ctrlHeld(mod) || (mod & SDL_KMOD_SHIFT)) return false; // Ctrl masks, Shift smooths as usual
+    // Ctrl masks and Shift smooths as usual; with Wrap Rings Shift+drag is a row of rings.
+    if (!guidesMode_ || ctrlHeld(mod) || ((mod & SDL_KMOD_SHIFT) && (!ringsOn() || (mod & SDL_KMOD_ALT)))) return false;
     if (mod & SDL_KMOD_ALT) { // delete the curve under the cursor (and its mirror copies)
         const int g = guideAt(x, y);
         if (g < 0) return false;
@@ -1327,10 +1344,91 @@ bool App::guideMouseDown(float x, float y, SDL_Keymod mod) {
     guidePathLast_[0] = x;
     guidePathLast_[1] = y;
     drag_ = Drag::Guide;
+    ringRow_ = (mod & SDL_KMOD_SHIFT) != 0;
+    if (ringsOn()) ringMouseDown(guidePath_.front());
     return true;
 }
 
+void App::ringMouseDown(const glm::vec3& at) {
+    ringFrom_[0] = guidePathLast_[0];
+    ringFrom_[1] = guidePathLast_[1];
+    doc_.syncBvh();
+    if (!ringAround(doc_.mesh, doc_.bvh, at, ringStart_)) ringStart_ = {};
+    ringAim_ = RingAim::Open;
+    ringStale_ = true;
+    updateRingPreview();
+}
+
+void App::updateRingPreview() {
+    if (drag_ == Drag::Guide && !ringRow_ && (inputMods() & SDL_KMOD_SHIFT)) ringRow_ = ringStale_ = true; // pressed on the way
+    if (drag_ != Drag::Guide || !ringStale_ || guidePath_.empty()) return;
+    ringStale_ = false;
+    ringPreview_.clear();
+    doc_.syncBvh();
+    const glm::vec3 start = guidePath_.front();
+    const float x = guidePathLast_[0], y = guidePathLast_[1];
+    if (std::hypot(x - ringFrom_[0], y - ringFrom_[1]) < 8.0f * uiScale_) { // a click
+        ringAim_ = RingAim::Open;
+        if (!ringStart_.points.empty()) ringPreview_.push_back(ringStart_);
+        return;
+    }
+    glm::vec3 eye0, dir0, eye1, dir1;
+    partRay(ringFrom_[0], ringFrom_[1], eye0, dir0);
+    partRay(x, y, eye1, dir1);
+    dir0 = glm::normalize(dir0);
+    dir1 = glm::normalize(dir1);
+    if (ringRow_) {
+        ringPreview_ = ringsAlong(doc_.mesh, doc_.bvh, guidePath_, retopo_.rings);
+        return;
+    }
+    // Which way the stroke goes, as seen on screen: across the limb or up and down it. Settled once the pointer is clear
+    // of where it started, so a long drag never jumps from one tilt to the other; going back there chooses again.
+    const glm::vec3 seen = eye1 - eye0 + (dir1 - dir0 * glm::dot(dir0, dir1)) * glm::length(start - eye0);
+    const glm::vec3 limb = ringStart_.normal - dir0 * glm::dot(ringStart_.normal, dir0);
+    const float shown = glm::length(limb); // how much of the limb's direction the view shows (0: looking down it)
+    RingAim aim = ringAim_;
+    if (aim == RingAim::Open) {
+        const bool tip = !ringStart_.points.empty() && shown > 0.2f && glm::length(seen) > 0.0f &&
+                         std::abs(glm::dot(limb / shown, glm::normalize(seen))) > 0.7f;
+        aim = tip ? RingAim::Tip : RingAim::Across;
+        if (std::hypot(x - ringFrom_[0], y - ringFrom_[1]) > 24.0f * uiScale_) ringAim_ = aim;
+    }
+    if (aim == RingAim::Tip) {
+        SurfaceRing r;
+        const float along = glm::dot(seen, limb / shown) / shown; // (so that the near edge stays under the pointer)
+        if (ringTipped(doc_.mesh, doc_.bvh, ringStart_, dir0, along, r)) ringPreview_.push_back(std::move(r));
+        return;
+    }
+    // The plane the stroke draws in space: through the eye's rays at its two ends (parallel ones in an orthographic view).
+    SurfaceRing r;
+    if (ringThrough(doc_.mesh, doc_.bvh, start, glm::cross(dir0, eye1 - eye0 + dir1), r)) ringPreview_.push_back(std::move(r));
+}
+
+void App::ringRelease() {
+    updateRingPreview();
+    const std::vector<SurfaceRing> rings = std::move(ringPreview_);
+    ringPreview_.clear();
+    guidePath_.clear();
+    const int added = addRingGuides(doc_.qremeshGuides, doc_.mesh, doc_.bvh, rings, symmetry_);
+    if (added == 0) {
+        status_ = "Wrap Rings: no ring closes there (an open hole in the way?)";
+        return;
+    }
+    doc_.modified = true;
+    status_ = std::to_string(rings.size()) + (rings.size() == 1 ? " ring added" : " rings added") +
+              (added > int(rings.size()) ? " (mirrored)" : "") + "; " +
+              std::to_string(doc_.qremeshGuides.size() - foldGuideCount(doc_.qremeshGuides)) + " curves. Run Quad Remesh to use them";
+}
+
 void App::guideDragTo(float x, float y) {
+    if (ringsOn()) { // (a stroke across a limb may end beside it: the pointer counts, on the model or off)
+        RayHit hit;
+        if (std::hypot(x - guidePathLast_[0], y - guidePathLast_[1]) >= 2.0f * uiScale_ && pick(x, y, hit)) guidePath_.push_back(hit.position);
+        guidePathLast_[0] = x;
+        guidePathLast_[1] = y;
+        ringStale_ = true;
+        return;
+    }
     // Stroke smoothing: the curve follows the pointer at a distance (a lazy mouse), so a hand's or a pen's jitter
     // doesn't make it wobble; points every 4 px.
     const float dx = x - guidePathLast_[0], dy = y - guidePathLast_[1], d = std::hypot(dx, dy);
@@ -1376,6 +1474,10 @@ void guideLine(ImDrawList* dl, std::vector<ImVec2>& pts, bool closed, ImU32 col,
 } // namespace
 
 void App::guideRelease() {
+    if (ringsOn()) {
+        ringRelease();
+        return;
+    }
     std::vector<glm::vec3> path = std::move(guidePath_);
     guidePath_.clear();
     doc_.syncBvh();
@@ -1398,8 +1500,17 @@ void App::guideRelease() {
 
 void App::drawQRemeshGuides() {
     syncGuidesMode();
+    if (ringsOn() && drag_ == Drag::Guide) updateRingPreview();
+    else ringPreview_.clear();
+    // Hovering a limb shows the ring a click would add.
+    if (ringsOn() && drag_ == Drag::None && previewLod_ < 0 && !strokeFinishing_ && !ImGui::GetIO().WantCaptureMouse &&
+        !(inputMods() & (SDL_KMOD_ALT | SDL_KMOD_CTRL)) && doc_.activePartInfo().visible) {
+        RayHit hit;
+        SurfaceRing r;
+        if (pick(mouseX_, mouseY_, hit) && ringAround(doc_.mesh, doc_.bvh, hit.position, r)) ringPreview_.push_back(std::move(r));
+    }
     const std::vector<QRemeshGuide>& guides = doc_.qremeshGuides;
-    if ((guides.empty() && guidePath_.empty()) || !doc_.activePartInfo().visible) return;
+    if ((guides.empty() && !guidesMode_) || !doc_.activePartInfo().visible) return;
     ImDrawList* dl = ImGui::GetBackgroundDrawList(); // under the panels, over the model
     const CanvasRect cr = canvasRect();
     dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
@@ -1503,8 +1614,21 @@ void App::drawQRemeshGuides() {
         }
         flush(whole);
     }
+    // The rings letting go (or a click) would add, with their mirror images.
+    for (const SurfaceRing& r : ringPreview_)
+        for (const glm::vec3& m : Sculptor::mirrors(symmetry_)) {
+            const bool own = m == glm::vec3(1.0f);
+            std::vector<ImVec2> pts;
+            const size_t every = std::max<size_t>(1, r.points.size() / 200);
+            for (size_t i = 0; i < r.points.size(); i += every) {
+                ImVec2 a;
+                if (partProject(r.points[i] * m, a)) pts.push_back(a);
+            }
+            const int alpha = drag_ == Drag::Guide ? (own ? 255 : 140) : (own ? 130 : 70); // (fainter while only hovering)
+            guideLine(dl, pts, true, IM_COL32(255, 230, 140, alpha), (own ? 2.5f : 1.5f) * s, own && drag_ == Drag::Guide);
+        }
     // The curve being drawn, with its mirror images.
-    if (drag_ == Drag::Guide && guidePath_.size() >= 2)
+    if (drag_ == Drag::Guide && guidePath_.size() >= 2 && !ringsOn())
         for (const glm::vec3& m : Sculptor::mirrors(symmetry_)) {
             const bool own = m == glm::vec3(1.0f);
             std::vector<ImVec2> pts;
