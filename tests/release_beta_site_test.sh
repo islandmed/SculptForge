@@ -45,4 +45,45 @@ git checkout -q -- website
 # 3. the bump empties ERRATA.txt for a stable release only
 grep -qF "[ -n \"\$PRE\" ] || [ ! -f docs/guide/ERRATA.txt ] || sed -i" "$ROOT/scripts/release.sh" ||
     fail "release.sh's ERRATA handling is not stable-only"
+
+# 4. a beta's bump stops when it would change a file the list names (that file is on the public site with its whole text), before it writes anything
+mkdir -p tools/release changes
+cp "$ROOT/tools/release/assemble_notes.py" tools/release/
+cp "$ROOT/CHANGELOG.md" .
+# shellcheck disable=SC1090
+eval "$(sed -n '/^errata_beta_ok()/,/^}/p' "$ROOT/scripts/release.sh")"
+die() { echo "DIE: $*"; exit 1; } # as release.sh: the step stops there (inside the $( ) below)
+BASE=99.0.0 ONBRANCH= list='# Guide files whose text goes live.' other=$(basename "$page")
+put() { git add -A && git commit -q --allow-empty -m "$1"; }
+live() { put main && git update-ref refs/remotes/origin/main HEAD; } # this state is main
+want() { # WHAT PRE REFUSAL-or-nothing
+    local o rc=0
+    o=$(PRE=$2; errata_beta_ok 2>&1) || rc=$?
+    if [ -n "$3" ]; then { [ $rc != 0 ] && grep -qF -- "$3" <<<"$o"; } || fail "$1: not refused (rc $rc): $o"
+    else [ $rc = 0 ] || fail "$1: refused: $o"; fi
+    [ -z "$(git status --porcelain)" ] || fail "$1: it wrote something: $(git status --porcelain | head -3)"
+}
+echo "$list" > docs/guide/ERRATA.txt
+printf -- '---\nwhats_new: **Beta thing**: new.\nadded: **Beta thing**: new.\ntour: none (a test)\n---\n' > changes/beta-thing.md
+live
+want "an empty list" beta.1 ""
+printf '%s\nwhats-new.md  # a correction\n' "$list" > docs/guide/ERRATA.txt; live
+want "What's New is listed and a note goes into it" beta.1 "docs/guide/whats-new.md (the notes in changes/ go into it)"
+want "the same for a stable release, which empties the list" "" ""
+ONBRANCH=1
+want "the same with --on-branch, which never pushes main" beta.1 ""
+ONBRANCH=
+git rm -q changes/beta-thing.md; live
+want "What's New is listed, no notes" beta.1 ""
+echo 'A beta line.' >> docs/guide/whats-new.md; put "the branch changes it"
+want "the branch itself changes a listed file" beta.1 "docs/guide/whats-new.md (its text here isn't main's)"
+echo "$list" > docs/guide/ERRATA.txt; put "the list only on main"
+want "only main's list names it" beta.1 "docs/guide/whats-new.md (its text here isn't main's)"
+printf '%s\n%s  # a correction\n' "$list" "$other" > docs/guide/ERRATA.txt; live
+echo 'A beta line.' >> docs/guide/whats-new.md; put "another file changes"
+want "a file nobody lists changes" beta.1 ""
+# ... and the bump asks before its first write
+bump=$(sed -n '/^step_bump()/,/^}/p' "$ROOT/scripts/release.sh")
+ask=$(grep -n '^    errata_beta_ok$' <<<"$bump" | cut -d: -f1) first=$(grep -n -m1 'assemble_notes.py' <<<"$bump" | cut -d: -f1)
+[ -n "$ask" ] && [ -n "$first" ] && [ "$ask" -lt "$first" ] || fail "step_bump doesn't call errata_beta_ok before it writes the notes"
 echo "release_beta_site: ok"

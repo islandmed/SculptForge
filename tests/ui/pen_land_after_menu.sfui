@@ -1,0 +1,29 @@
+# The open-menu half of pen_land_after_panel.sfui: a pen without hover (an Apple Pencil on most iPads) taps something in the Color
+# menu, lifts, and lands on the model, its motion and its touch in one frame. ImGui still said the pointer was over the menu, so
+# the press counted as the menu's own: it was dropped, and only the second one painted (owner, iPad, 01-01).
+run ui_look look=classic layout=classic
+wait 0.2
+run new_sphere subdivisions=5
+run set_color color=ff0000
+action draw.paint
+expect_value paint_mode == 1
+key f
+wait 0.3
+
+# The Color menu open, one of its settings tapped with the pen; the press on the model closes the menu and is the stroke too.
+pen_tap "Color##palette.color"
+wait 0.2
+expect_value dropdown_open == 1
+pen_tap "Vertex Paint & Materials/RGB while sculpting"
+expect_value paint_mode == 1
+expect_value dropdown_open == 1
+remember undo_steps u1
+remember paint_mean_g g1
+pen_press 0.40 0.60 0.8 land
+pen_sample 0.50 0.60 0.8
+pen_sample 0.60 0.60 0.8
+pen_lift
+expect_value dropdown_open == 0
+expect_value undo_steps == $u1+1
+expect_value paint_mean_g < $g1
+shot menu-colour-one-stroke

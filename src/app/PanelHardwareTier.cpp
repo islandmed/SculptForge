@@ -177,7 +177,7 @@ bool App::cardRoomShort(uint32_t id) {
     const size_t held = renderer_.cardKeptBytes(), need = held ? 0 : renderer_.cardRoomBytes(id);
     const PictureMemory& account = PictureMemory::shared();
     const size_t one = held ? held : need, beside = renderer_.cardBesideBytes(), lacks = one + one - held - beside; // (the room beside goes first, and alone)
-    bool shortNow = one && !account.room(PictureMemory::Kind::Places, one), besideShort = one == 0 || !account.room(PictureMemory::Kind::Places, one + one);
+    bool shortNow = one && !account.room(PictureMemory::Kind::CardPlaces, one), besideShort = one == 0 || !account.room(PictureMemory::Kind::CardPlaces, one + one);
     if (said || (hwProfile_ && !test)) {
         const uint64_t twice = (uint64_t(need) * 2) >> 20, card = said ? uint64_t(std::atoll(said)) : freeCardMemoryMB(), free = said ? 0 : uint64_t(availableMemoryBytes() >> 20);
         const auto left = [&](uint64_t mb, uint64_t off) { return mb ? std::max<uint64_t>(1, mb - std::min(mb, off)) : 0; }; // (0: unknown)

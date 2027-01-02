@@ -446,6 +446,9 @@ public:
     // ... or moved on the card by the dabs themselves (render/PictureSurface.h): right after holdPicture; false: this card can't, setPictureMoved it is.
     // `view`, `proj`: those the stroke's ScreenSculpt has (App::partCamera's, a pair: never one of them with another's).
     bool pictureByDabs(const glm::mat4& view, const glm::mat4& proj);
+    // Its work on the card before the press, on the picture taken at rest, a piece each call; true: nothing left, or none to be had. `side`: pixels a frame's dabs may reach across.
+    bool pictureByDabsAhead(const glm::mat4& view, const glm::mat4& proj, int side);
+    int pictureBegunPieces() { return picture_.surface().begunPieces(); }
     void pictureNextStroke() { picture_.surface().stroke(); }
     void addPictureDabs(const ScreenSculpt::News& news);
     void keepPaneForPicture(const Viewport& pane, const Viewport& small);

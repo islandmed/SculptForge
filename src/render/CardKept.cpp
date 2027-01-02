@@ -222,7 +222,7 @@ bool CardKept::room(size_t slots) {
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
     if (!vao_) gl::GenVertexArrays(1, &vao_);
     if (const GLenum e = gl::GetError(); e == GL_NO_ERROR && whole) {
-        PictureMemory::shared().has(PictureMemory::Kind::Places, bytes());
+        PictureMemory::shared().has(PictureMemory::Kind::CardPlaces, bytes());
         return true;
     } else SDL_Log("drag: no room for kept places (0x%x), %zu MB", unsigned(e), bytes() >> 20);
     return false;
@@ -237,7 +237,7 @@ void CardKept::dropBeside() {
 bool CardKept::restBeside(bool wanted) {
     if (!ready(slots_)) return false;
     if (!wanted) {
-        if (beside_) dropBeside(), PictureMemory::shared().has(PictureMemory::Kind::Places, bytes());
+        if (beside_) dropBeside(), PictureMemory::shared().has(PictureMemory::Kind::CardPlaces, bytes());
         return false;
     }
     if (beside_ || besideRefused_ == slots_) return false;
@@ -262,7 +262,7 @@ bool CardKept::restBeside(bool wanted) {
         besideRefused_ = slots_;
         return false;
     }
-    PictureMemory::shared().has(PictureMemory::Kind::Places, bytes() + besideBytes());
+    PictureMemory::shared().has(PictureMemory::Kind::CardPlaces, bytes() + besideBytes());
     return false;
 }
 
@@ -299,7 +299,7 @@ bool CardKept::goBack() {
 void CardKept::release() {
     dropBeside();
     besideRefused_ = 0;
-    if (places_) PictureMemory::shared().has(PictureMemory::Kind::Places, 0);
+    if (places_) PictureMemory::shared().has(PictureMemory::Kind::CardPlaces, 0);
     for (GLuint* t : {&places_, &strip_})
         if (*t) gl::DeleteTextures(1, t), *t = 0;
     for (GLuint* f : {&placesFbo_, &stripFbo_})

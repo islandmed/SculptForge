@@ -884,15 +884,15 @@ TEST(picture_memory_a_drags_room_goes_first) {
     constexpr size_t mb = size_t(1) << 20;
     PictureMemory m;
     m.press(4000 * mb); // 1000 MB
-    CHECK(m.room(Kind::Places, 230 * mb) && !m.room(Kind::Places, 937 * mb));
-    m.has(Kind::Places, 230 * mb), m.has(Kind::Rest, 700 * mb); // 930: the spare part is just kept free
-    CHECK(m.all() == 930 * mb && !m.mustGo(Kind::Places));
+    CHECK(m.room(Kind::CardPlaces, 230 * mb) && !m.room(Kind::CardPlaces, 937 * mb));
+    m.has(Kind::CardPlaces, 230 * mb), m.has(Kind::Rest, 700 * mb); // 930: the spare part is just kept free
+    CHECK(m.all() == 930 * mb && !m.mustGo(Kind::CardPlaces));
     m.has(Kind::Lists, 10 * mb);
-    CHECK(m.mustGo(Kind::Places) && !m.restMustGo()); // it alone
+    CHECK(m.mustGo(Kind::CardPlaces) && !m.restMustGo()); // it alone
     m.has(Kind::Rest, 926 * mb);
-    CHECK(m.mustGo(Kind::Places) && !m.restMustGo()); // (at its own limit: the room is no hindrance)
-    m.has(Kind::Places, 0);
-    CHECK(!m.mustGo(Kind::Places) && !m.room(Kind::Places, 1 * mb) && m.all() == 936 * mb);
+    CHECK(m.mustGo(Kind::CardPlaces) && !m.restMustGo()); // (at its own limit: the room is no hindrance)
+    m.has(Kind::CardPlaces, 0);
+    CHECK(!m.mustGo(Kind::CardPlaces) && !m.room(Kind::CardPlaces, 1 * mb) && m.all() == 936 * mb);
 }
 
 // Two rays say what they have at once: a sum of both, nothing left when both are gone. And the boxes one keeps when its corners go don't ask for them again.
@@ -931,6 +931,17 @@ TEST(picture_memory_adds_up_what_several_keep) {
     // The peak says what it was made of. (608: the corners of the first press, with the boxes.) A mask's list counts and doesn't go.
     CHECK(m.peak() == size_t(608 * mb) && m.atPeak(Kind::Corners) == size_t(520 * mb) && m.atPeak(Kind::RayBoxes) == size_t(88 * mb) && m.atPeak(Kind::Ahead) == 0);
     m.add(Kind::Weights, 56 * mb), m.has(Kind::Lists, 7), m.has(Kind::Lists, 0);
+    { // what never goes is asked for beside everything there is, and the others see it
+        PictureMemory full;
+        full.press(size_t(4 * (300 * mb)));
+        full.has(Kind::Rest, size_t(100 * mb));
+        CHECK(full.roomBeside(size_t(200 * mb) - PictureMemory::kSpare));
+        CHECK(!full.roomBeside(size_t(200 * mb) - PictureMemory::kSpare + 1));
+        full.add(Kind::Places, std::ptrdiff_t(200 * mb));
+        CHECK(full.restMustGo());
+        full.add(Kind::Places, -std::ptrdiff_t(200 * mb));
+        CHECK(!full.restMustGo());
+    }
     CHECK(m.of(Kind::Weights) == size_t(56 * mb) && !m.room(Kind::Ahead, size_t(457 * mb)) && m.room(Kind::Ahead, size_t(456 * mb)));
     m.add(Kind::Weights, -56 * mb);
     m.press(size_t(2400 * mb) - m.all()), m.add(Kind::Corners, -150 * mb), m.has(Kind::Copies, size_t(200 * mb));
@@ -993,4 +1004,52 @@ TEST(picture_memory_short_the_pen_is_given_no_newer_pages) {
     s->pic.lay(s->mesh, s->scratch, p, m, laid);
     CHECK(p == s->points && m == s->moves);
     worker.rest(s.get());
+}
+
+// The stroke before is laid ahead beside the pen while the next one takes its grid (ScreenSculpt::beginOn()): the same lay to the bit as without.
+TEST(screen_sculpt_a_stroke_is_laid_ahead_the_same_while_its_grid_is_handed_on) {
+    const Ball ball;
+    const bool was = ScreenSculpt::handOn;
+    const auto dab = [](int stroke, int i, BrushType brush) {
+        const float t = float(i) / 59.0f;
+        ScreenSculpt::Dab d;
+        d.radius = 60.0f, d.strength = 0.5f, d.brush = brush;
+        d.x = kSize * (0.5f + 0.1f * std::sin(9.0f * t)), d.y = kSize * (0.38f + 0.1f * float(stroke) + 0.15f * t);
+        return d;
+    };
+    LayAheadWorker worker(2);
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        Mesh first;
+        for (const bool on : {false, true}) {
+            ScreenSculpt::handOn = on;
+            Mesh mesh = ball.mesh;
+            ScreenSculpt::Scratch scratch;
+            ScreenSculpt a, b;
+            CHECK(a.begin(ball.v, ball.depth));
+            a.roam();
+            a.ground(mesh, 1);
+            for (int i = 0; i < 60; ++i) CHECK(a.dab(dab(0, i, brush)));
+            const auto held = std::make_shared<int>(0);
+            LayAheadWorker::Stroke w;
+            w.held = held, w.mesh = &mesh, w.scratch = scratch, w.shows = true;
+            CHECK(worker.begin(w));
+            worker.feed(held.get(), a.onMesh(nullptr, nullptr));
+            b.beginOn(a), b.roam();
+            for (int i = 0; i < 60; ++i) CHECK(b.dab(dab(1, i, brush)));
+            CHECK(b.handedGrid() == on && b.gridOff() == 0);
+            LayAhead* const laid = worker.take(held.get());
+            for (ScreenSculpt* pic : {&a, &b}) {
+                std::vector<uint32_t> points;
+                std::vector<glm::vec3> moves;
+                pic->lay(mesh, scratch, points, moves, pic == &a ? laid : nullptr);
+                CHECK(!points.empty());
+                for (size_t i = 0; i < points.size(); ++i) mesh.positions[points[i]] += moves[i];
+                mesh.recomputeAllNormals();
+            }
+            worker.rest(held.get());
+            if (!on) first = mesh;
+            else CHECK(std::memcmp(mesh.positions.data(), first.positions.data(), first.positions.size() * sizeof first.positions[0]) == 0);
+        }
+    }
+    ScreenSculpt::handOn = was;
 }

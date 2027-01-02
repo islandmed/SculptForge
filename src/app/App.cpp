@@ -1575,12 +1575,19 @@ int App::run() {
                 sm.viewSince = t0;
             }
         }
-        // SF_BENCH_ONE_SIDE: 1, no mirror; 0, one, X (SF_SCREEN_FIRST=1 starts with none), and its stroke waits for the twins made at rest (15 s at most):
-        // without them it isn't laid ahead.
+        // SF_BENCH_ONE_SIDE: 1, no mirror; 0, one, X (SF_SCREEN_FIRST=1 starts with none), and its stroke waits for the twins made at rest (45 s at most: on a
+        // busy machine 15 were too few). Without them it isn't laid ahead, and the run would be of something else: it ends there, with that reason.
         static const char* const oneSide = std::getenv("SF_BENCH_ONE_SIDE");
         const bool noMirror = oneSide && *oneSide == '1', oneMirror = oneSide && *oneSide == '0';
         if (options_.measureStroke > 0.0f && !sm.started && oneMirror) symmetry_.y = symmetry_.z = symmetry_.radialEnabled = false, symmetry_.x = true;
-        const bool twinsMade = !oneMirror || pictureTwins_ || t0 - started >= kMeasureSettle + 15.0;
+        const bool twinsMade = !oneMirror || pictureTwins_;
+        if (options_.measureStroke > 0.0f && !sm.started && !twinsMade && t0 - started >= kMeasureSettle + 45.0) {
+            const PictureTwinsAhead& a = pictureTwinsAhead_;
+            if (a.making.valid()) std::printf("Stroke: FAILED: not pressed, the mirrored points' list isn't there after 45 s (asked for %.1f s ago, its thread %s)\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - a.askedAt).count(),
+                                              a.making.wait_for(std::chrono::seconds(0)) == std::future_status::ready ? "is through" : "still at it");
+            else std::printf("Stroke: FAILED: not pressed, the mirrored points' list isn't there after 45 s (never asked for: %zu points copied)\n", a.positions.size());
+            return 1;
+        }
         if (options_.measureStroke > 0.0f && !sm.started && t0 - started >= kMeasureSettle && t0 - sm.viewSince >= 1.0 &&
             twinsMade && !backgroundBusy()) {
             const CanvasRect c = canvasRect();
@@ -2567,6 +2574,7 @@ void App::dispatchEvent(const SDL_Event& event) {
     if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && !e.key.repeat && !ui::TextFieldFocused() &&
         closeTopPopupOnEscape())
         return; // Esc closes the top context menu or combo list and nothing else sees it (#210; the Library's Esc would close it)
+    if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which == SDL_PEN_MOUSEID) ui::PenLandedAt(ImVec2(e.button.x, e.button.y));
     pressSpent_ = closePopupsOnPressOutside(e); // a press outside open menus and popups acts, not only closes them (Shell.cpp)
     if (e.type == SDL_EVENT_MOUSE_MOTION) ui::NotePointerPen(e.motion.which == SDL_PEN_MOUSEID);
     else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) ui::NotePointerPen(e.button.which == SDL_PEN_MOUSEID);
@@ -2896,6 +2904,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (!replayingHeld_) { // (a held press: from when it came. One that turned the view placed no dab)
         pressAt_ = button == SDL_BUTTON_LEFT ? SDL_GetTicksNS() : 0;
         pressIntoLevels_ = pressAt_ && renderer_.levelsBeingMade();
+        if (pressAt_ && pictureLiftWaits_) testPictureDabHold_ = false; // (the press a UI test held that dab for is in)
     }
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
@@ -3865,6 +3874,7 @@ void App::beginStroke(float x, float y, const RayHit& pressHit) {
     if (drape_) finishDrape(true); // (PanelDrape.cpp: the stroke sculpts the kept result)
     if (strokeSculpt_ && !recipe && strokeBrush_ == BrushType::Cloth) prepareClothColliders(); // (PanelCloth.cpp)
     BrushAlpha::finishCreature(doc_.brushAlpha, true); // (picked a moment ago: the full alpha, never its tile)
+    meshReadOver(); // (its dabs go onto the mesh)
     if (!doc_.sculptor.beginStroke(doc_.mesh,
                                    !strokeSculpt_ ? std::string("Paint") : recipe ? recipe->name : brushLabel(strokeBrush_),
                                    strokeSculpt_ ? doc_.activeLayer : -1)) {
@@ -4184,14 +4194,14 @@ void App::drainStrokeDabs(double budgetSeconds) {
         const Camera now = camera_; // (the pen up: the dabs still waiting are on the view it was drawn on, whatever it has been turned to since)
         if (pictureLiftWaits_) camera_ = screenFirstCamera_;
         size_t folded = 0;
-        do
+        const bool hold = testPictureDabHold_ && budgetSeconds > 0.0; // (a UI test's: the last dab stays)
+        while (!dabQueue_.empty() && !(hold && dabQueue_.atLastDab()) && (!placed || budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs))
             dabAt(dabQueue_.popFolded(folded)), ++placed;
-        while (!dabQueue_.empty() && (budgetSeconds <= 0.0 || SDL_GetTicksNS() - t0 < kPictureDabNs));
         dabsRun_.fetch_add(folded, std::memory_order_relaxed); // (folded into the ones run: accounted for)
         camera_ = now;
         pictureDrainWorstDabs_ = std::max(pictureDrainWorstDabs_, placed);
         pictureDrainWorstMs_ = std::max(pictureDrainWorstMs_, double(SDL_GetTicksNS() - t0) * 1e-6);
-        notePressDab();
+        if (placed) notePressDab();
         if (pictureLiftWaits_ && dabQueue_.empty()) { // (the pen is up: that was its last dab)
             screenFirstRelease();
             if (!drainQueue_.empty()) pictureFrame_ = PictureFrame::Asked, redrawIn(0.0); // (a press held meanwhile: onto the picture once it is drawn)
@@ -5130,7 +5140,10 @@ void App::syncScene() {
 }
 
 bool App::modelMayChange(bool byHand) {
-    if (drag_ != Drag::Stroke && !strokeInHand() && !strokesWaiting() && !solverBusy()) return true;
+    if (drag_ != Drag::Stroke && !strokeInHand() && !strokesWaiting() && !solverBusy()) {
+        if (byHand) meshReadOver();
+        return byHand || meshMayWrite(); // (nobody waits for what works by itself: it asks again)
+    }
     return byHand && settleStrokes();
 }
 

@@ -1,0 +1,159 @@
+# The mesh is right for a stroke before the graphics card has it (MeshRight.h): what is read there is what the stroke leaves, to the bit; nobody writes while it is read;
+# and a word that comes after Undo is never heard.
+# (SF_PICTURE_HOLD: the laying thread waits in that stage, "packing" until Undo has come, "right" until told. SF_MESH_READ: somebody reads from the word on, until told.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+camera 0 0
+key f
+wait_idle 30
+wait_value symmetry_x == 0 5
+brush_size 120
+wait_value picture_strokes == 1 6
+click "Standard##brush.standard"
+wait 0.3
+hover_window 0.431 0.515 0.4
+wait 1.5
+wait_idle 60
+# the strokes alone
+remember mesh_state_hash none
+drag_frames 0.42 0.42 0.58 0.52 4 a0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash a
+expect_value mesh_state_hash != $none
+expect_value mesh_right == 0
+expect_value mesh_right_said == 0
+expect_value mesh_reads == 0
+drag_frames 0.42 0.54 0.58 0.44 4 ab0
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+remember mesh_state_hash ab
+expect_value undo_steps == 2
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+# read during the packing, and the next stroke waits until that is over
+env SF_MESH_READ stays
+env SF_PICTURE_HOLD packing
+drag_frames 0.42 0.42 0.58 0.52 4 read0
+wait_value picture_stage_held == 2 60
+wait_value mesh_reads == 1 10
+expect_value mesh_right == 1
+expect_value mesh_readers == 1
+expect_value mesh_read_hash == $a
+drag_frames 0.42 0.54 0.58 0.44 4 read1
+wait_value picture_strokes_waiting == 2 10
+expect_value mesh_reads_asked == 0
+env SF_PICTURE_HOLD no
+wait_value mesh_reads_asked == 1 60
+wait 0.5
+expect_value picture_strokes_waiting == 1
+expect_value undo_steps == 1
+expect_value mesh_right == 0
+expect_value mesh_state_hash == $a
+expect_value mesh_reads_finished == 0
+env SF_MESH_READ no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 2
+expect_value mesh_state_hash == $ab
+expect_value mesh_reads_finished == 0
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+run undo
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_state_hash == $none
+# Undo while somebody reads who ends for it: gone at once
+env SF_MESH_READ ends
+env SF_PICTURE_HOLD packing
+drag_frames 0.42 0.42 0.58 0.52 4 ends0
+wait_value mesh_reads == 2 60
+expect_value mesh_readers == 1
+expect_value picture_backs == 0
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 1
+expect_value mesh_reads_finished == 1
+expect_value mesh_readers == 0
+expect_value mesh_right == 0
+env SF_PICTURE_HOLD no
+env SF_MESH_READ no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+# ... and who doesn't: it lands first, then goes as any step does
+env SF_MESH_READ stays
+env SF_PICTURE_HOLD packing
+drag_frames 0.42 0.42 0.58 0.52 4 stays0
+wait_value mesh_reads == 3 60
+key ctrl+z
+wait 0.2
+expect_value picture_backs == 1
+expect_value mesh_reads_asked == 2
+expect_value mesh_reads_finished == 1
+expect_value mesh_readers == 1
+expect_value mesh_right == 1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_reads_finished == 2
+expect_value mesh_readers == 0
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+env SF_MESH_READ no
+# Undo between the thread's last look and its word: nobody hears it
+env SF_MESH_READ ends
+env SF_PICTURE_HOLD right
+drag_frames 0.42 0.42 0.58 0.52 4 late0
+wait_value picture_stage_held == 7 60
+expect_value mesh_right == 0
+expect_value mesh_right_said == 0
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 2
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value mesh_right_said == 0
+expect_value mesh_right == 0
+expect_value mesh_reads == 3
+expect_value undo_steps == 0
+expect_value mesh_state_hash == $none
+env SF_MESH_READ no
