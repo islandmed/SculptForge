@@ -37,10 +37,11 @@
 //                            drop a palette widget or button on a shelf)
 //   drag_shelf_items N       Customize Shelves + Ctrl+Alt held: drag every action off the shelves; each must come off (at least N)
 //   wheel_item LABEL X Y      the mouse wheel over the item (over its panel when it is scrolled out of view): X sideways (a trackpad swipe), Y up/down
-//   drag_path U0 V0 U1 V1 ... [keep] [S=seconds]   left-drag through the points (fractions of the model's
+//   drag_path U0 V0 U1 V1 ... [keep] [S=seconds] [steps=N]   left-drag through the points (fractions of the model's
 //                            on-screen bounds; outside 0..1 is the background) with the held modifiers: a lasso,
 //                            or a rectangle from the first point to the last. keep: leave the button down
-//                            (for a shot mid-drag); `release` lets go, with the modifiers held then
+//                            (for a shot mid-drag); `release` lets go, with the modifiers held then. steps=N: in N equal steps, one a frame and
+//                            none before its time: the same points in every play, however fast the machine is
 //   release                  release the left button
 //   gizmo_drag HANDLE DX DY [S] [keep]  left-drag a Transform gizmo handle by DX DY pixels with the held modifiers (alt: the
 //                            gizmo only; shift: snapping). HANDLE: move_x move_y move_z plane_yz plane_xz plane_xy
@@ -5587,15 +5588,17 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragPath: {
-        // Points first, then the optional words: "keep", "S=seconds", and "view": window fractions, not the model's outline.
+        // Points first, then the optional words: "keep", "S=seconds", "steps=N", and "view": window fractions, not the model's outline.
         std::vector<glm::vec2> uv;
         bool keep = false, view = false;
         float seconds = 0.6f;
+        int count = 0; // (0: by the clock)
         std::vector<float> nums;
         for (size_t i = 1; i < w.size(); ++i) {
             if (w[i] == "keep") keep = true;
             else if (w[i] == "view") view = true;
             else if (w[i].rfind("S=", 0) == 0) seconds = std::strtof(w[i].c_str() + 2, nullptr);
+            else if (w[i].rfind("steps=", 0) == 0) count = std::max(std::atoi(w[i].c_str() + 6), 1);
             else nums.push_back(std::strtof(w[i].c_str(), nullptr));
         }
         if (nums.size() < 4 || nums.size() % 2) {
@@ -5627,7 +5630,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             }
             return true;
         });
-        steps_.push_back([this, points, keep, seconds](float t) {
+        steps_.push_back([this, points, keep, seconds, count, step = 0](float t) mutable {
             if (!buttonDown_) {
                 SDL_SetModState(held_);
                 mouseButton(true, SDL_BUTTON_LEFT);
@@ -5636,12 +5639,13 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             const std::vector<ImVec2>& p = *points;
             std::vector<float> at(p.size(), 0.0f);
             for (size_t i = 1; i < p.size(); ++i) at[i] = at[i - 1] + std::hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
-            const float d = std::min(t / seconds, 1.0f) * at.back();
+            if (count && t < seconds * float(step) / float(count)) return false; // (the next step's time hasn't come)
+            const float d = (count ? float(step) / float(count) : std::min(t / seconds, 1.0f)) * at.back();
             size_t i = 1;
             while (i + 1 < p.size() && at[i] < d) ++i;
             const float u = at[i] > at[i - 1] ? std::clamp((d - at[i - 1]) / (at[i] - at[i - 1]), 0.0f, 1.0f) : 1.0f;
             mouseMotion(p[i - 1].x + (p[i].x - p[i - 1].x) * u, p[i - 1].y + (p[i].y - p[i - 1].y) * u);
-            if (t < seconds) return false;
+            if (count ? step++ < count : t < seconds) return false;
             if (!keep) mouseButton(false, SDL_BUTTON_LEFT);
             return true;
         });
