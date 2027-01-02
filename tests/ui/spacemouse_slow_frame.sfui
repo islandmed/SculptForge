@@ -1,0 +1,19 @@
+# spacemouse_tilt.sfui on a machine that stalls just as the cap is let go: the driver's last scrolls come after frames of
+# 350 ms. A tilt still only turns the view (one scroll got through and moved the camera: Windows CI, 2026-12-29).
+run new_sphere subdivisions=4
+key f
+camera 0 0
+spacemouse 0 0 0 0 0 0 0.1
+spacemouse_echo scroll 350
+remember camera_distance d0
+spacemouse 0 0 0 -0.3 0 0 0.5
+wait 0.4
+expect_value camera_pitch > 2
+expect_value camera_distance >= $d0-0.0001
+expect_value camera_distance <= $d0+0.0001
+
+# The echo still ends: the mouse wheel zooms again.
+spacemouse_echo off
+wait_value spacemouse_echo == 0 5
+wheel 0.5 0.5 3
+expect_value camera_distance < $d0-0.01
