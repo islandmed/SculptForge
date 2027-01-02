@@ -2901,6 +2901,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         viewWhileHeld_ = false;
+        if (!heldPressIsDown()) splitToPointer(x, y); // (it is held with its own pane's view)
         holdPress(pressNow(x, y, button));
         mouseX_ = x;
         mouseY_ = y;
@@ -2911,10 +2912,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     cancelCameraMove(); // the orientation widget's eased turn ends where it is: a stroke or drag never runs under a moving view
     mouseX_ = x;
     mouseY_ = y;
-    if (uiPrefs_.splitView && drag_ == Drag::None && !ImGui::GetIO().WantCaptureMouse) { // (a press with no move before it: a tap)
-        const int pane = splitPaneAt(x, y);
-        if (pane >= 0) splitActivate(pane);
-    }
+    splitToPointer(x, y); // (a press with no move before it: a tap)
     const SDL_Keymod mod = inputMods();
     const SDL_Keymod nav = inputMods(false); // (navigation ignores the stroke popup's latched Smooth / Mask / Select)
     // A pen button is already driving the view: touching down with the tip keeps navigating.
@@ -3164,10 +3162,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         return;
     }
     // Split view: the pane the pointer moves into is the working view (not in the middle of a drag or stroke, nor over the UI).
-    if (uiPrefs_.splitView && drag_ == Drag::None && !ImGui::GetIO().WantCaptureMouse) {
-        const int pane = splitPaneAt(x, y);
-        if (pane >= 0) splitActivate(pane);
-    }
+    splitToPointer(x, y);
     // (A driver's stray mouse events beside the pen's never get here: strayMouseMotion.) A pen that went quiet
     // without saying it left (some drivers never do) hands the cursor back to the mouse.
     // A view drag a mouse button began (a compositor that maps the pen's barrel buttons to a right / middle click, KDE's

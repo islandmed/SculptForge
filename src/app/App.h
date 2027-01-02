@@ -3874,6 +3874,7 @@ public:
     CanvasRect splitPaneRect(int pane) const;      // the pane's rect (the whole canvas when not split)
     int splitPaneAt(float x, float y) const;        // the pane under a window point, -1 beside the canvas
     void splitActivate(int pane);                   // the pointer moved into that pane: it is camera_'s now
+    void splitToPointer(float x, float y);
     void splitSetMode(int mode);                    // 0 off, 1 beside, 2 below
     void splitSetLens(int pane, int lens);          // 0 free, 1 front, 2 right, 3 top (UiPrefs::splitLens)
     void splitSwap();                               // the two panes trade views
@@ -5053,6 +5054,11 @@ private:
     void useTool(const PressTool& t); // the flags only, no side effects: for the length of a replayed press
     void applyDrawn(const HeldPointer::Drawn& d);
     std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
+    bool heldPressIsDown() const { // the last press held has not been let go
+        for (auto h = heldPointer_.rbegin(); h != heldPointer_.rend(); ++h)
+            if (h->kind != HeldPointer::Move) return h->kind == HeldPointer::Down;
+        return false;
+    }
     std::vector<HeldPointer> heldPointer_;
     void holdPress(HeldPointer down); // this press, and what the pointer does until its release, waits in drainQueue_
     HeldPointer pressNow(float x, float y, Uint8 button);
