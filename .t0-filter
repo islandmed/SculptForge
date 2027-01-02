@@ -1,0 +1,3 @@
+^(sculptforge_tests_[0-9]+of[0-9]+|card_steps|ui_second_drag_shown.*|ui_live_.*|ui_held_.*|ui_press_beside_waiting.*|ui_async_stroke_press_waits.*|ui_waiting_stroke_switches.*|ui_undo_waiting_strokes.*)$
+
+shots
