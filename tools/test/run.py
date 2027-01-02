@@ -596,6 +596,9 @@ def run_tests(argv=None):
     if a.self_test:
         return self_test()
     if a.self_test_waits:
+        if ET is None:  # (as in self_test(): without it run_tests() is plain ctest)
+            print("run.py self-test of the waits: no XML parser in this Python (pyexpat): skipped")
+            return 0
         self_test_two_steps()
         print("run.py self-test of the waits passed")
         return 0
