@@ -1,0 +1,52 @@
+# A slow frame (a heavy model), a pen without hover: the lift from a panel's button and the landing on the model arrive in one frame.
+# The stroke is the brush's just tapped, with every sample, as when the same tap and stroke come slowly.
+run ui_look look=classic layout=classic
+wait 0.2
+run new_sphere subdivisions=5
+key f
+wait 0.3
+
+# Slowly: the tap is over, then the stroke.
+pen_tap "Clay##brush.clay"
+pen_tap "Pinch##brush.pinch"
+expect_value brush_type != 1
+remember brush_type pinch
+snapshot
+pen_press 0.40 0.45 0.8 land 0.45 0.45 0.8 0.50 0.45 0.8 0.55 0.45 0.8 0.60 0.45 0.8
+pen_lift
+expect_value stroke_brush == $pinch
+expect_value moved_sum > 0
+remember moved_sum slow
+remember moved slowcount
+key ctrl+z
+expect_value moved_sum == 0
+
+# The same in one frame.
+pen_tap "Clay##brush.clay"
+expect_value brush_type == 1
+remember undo_steps u0
+pen_tap "Pinch##brush.pinch" hold
+pen_press 0.40 0.45 0.8 land 0.45 0.45 0.8 0.50 0.45 0.8 0.55 0.45 0.8 0.60 0.45 0.8
+pen_lift
+expect_value brush_type == $pinch
+expect_value stroke_brush == $pinch
+expect_value undo_steps == $u0+1
+expect_value moved_sum == $slow
+expect_value moved == $slowcount
+shot one-frame-other-brush
+key ctrl+z
+
+# The whole stroke in that frame, its lift too.
+pen_tap "Clay##brush.clay"
+pen_tap "Pinch##brush.pinch" hold
+pen_press 0.40 0.45 0.8 land 0.45 0.45 0.8 0.50 0.45 0.8 0.55 0.45 0.8 0.60 0.45 0.8 lift
+expect_value stroke_brush == $pinch
+expect_value undo_steps == $u0+1
+expect_value moved_sum == $slow
+key ctrl+z
+
+# A stroke straight after a stroke on the model waits for nothing and stays one of its own.
+remember undo_steps u1
+pen_press 0.40 0.45 0.8 land 0.50 0.45 0.8
+pen_press 0.40 0.55 0.8 land 0.50 0.55 0.8 lift
+expect_value undo_steps == $u1+2

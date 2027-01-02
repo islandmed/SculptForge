@@ -431,7 +431,7 @@
 //                            stays down until pen_lift
 //   pen_press U V P land     the same as a pen without hover lands (an Apple Pencil on most iPads): its first motion there and the
 //                            touch come in one frame, straight from wherever it lifted last; still down there (pen_tap ... hold):
-//                            its lift comes in that frame too
+//                            its lift comes in that frame too. Samples of the same frame may follow (U2 V2 P2 ...), and "lift"
 //   pen_sample U V P         one sample of the touching pen: its motion to a point on the model, then pressure P
 //                            (SDL's order on every platform)
 //   pen_lift                 the touching pen lifts
@@ -7989,8 +7989,16 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::PenPress: {
         if (!need(2)) return false;
         const float u = num(1, 0.5f), v = num(2, 0.5f), pressure = num(3, 0.5f);
-        const bool land = std::find(w.begin() + 3, w.end(), "land") != w.end();
-        run([this, u, v, land, pressure] {
+        const auto landAt = std::find(w.begin() + 3, w.end(), "land");
+        const bool land = landAt != w.end();
+        const bool lift = land && w.back() == "lift";
+        std::vector<float> more; // (the samples of the landing's own frame: u v pressure each)
+        for (auto it = land ? landAt + 1 : w.end(); it != w.end() && !(lift && it + 1 == w.end()); ++it) more.push_back(float(std::atof(it->c_str())));
+        if (more.size() % 3 != 0) {
+            error = "pen_press ... land takes its samples as U V P each";
+            return false;
+        }
+        run([this, u, v, land, lift, pressure, more] {
             if (!penIn_) penProximity(true);
             if (land && penDown_) { // (a slow frame: the lift from the panel and the landing arrive together)
                 penTouch(false, false);
@@ -8003,6 +8011,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             penPressure(pressure);
             penPressed_ = true;
             penBoxFrozen_ = true;
+            for (size_t i = 0; i + 2 < more.size(); i += 3) {
+                const ImVec2 q = onModel(more[i], more[i + 1]);
+                penMove(q.x, q.y);
+                penPressure(more[i + 2]);
+            }
+            if (!lift) return;
+            penPressed_ = penBoxFrozen_ = false;
+            penTouch(false, false);
+            penPressure(0.0f);
         });
         if (land) {
             wait(0.1f);
