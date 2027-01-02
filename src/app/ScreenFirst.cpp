@@ -30,6 +30,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -266,8 +267,8 @@ void App::screenFirstBegin() {
 
 bool App::screenFirstReady(bool last) {
     if (screenFirst_ != ScreenFirst::Waiting) return true;
-    static const int late = [] { const char* s = std::getenv("SF_PICTURE_LATE"); return s ? std::atoi(s) : 0; }(); // (tests: not before so many looks, the pen goes on meanwhile)
-    if (!last && screenFirstWaits_ < late) return ++screenFirstWaits_, false;
+    static const int late = [] { const char* s = std::getenv("SF_PICTURE_LATE"); return s ? std::atoi(s) : 0; }(); // (tests: not before the pen has gone on so many times. Never by looks: a fast card has them all before it moves)
+    if (!last && int(waitingSamples_.size()) < late) return false;
     // The picture must show the mesh as it is now, from here: else the next frame's.
     const Uint64 t0 = SDL_GetTicksNS();
     ScreenSculpt::View v;
@@ -309,7 +310,7 @@ bool App::screenFirstReady(bool last) {
         }
     }
     const bool processors = screenFirstProcessors() && !processorMay(), never = renderer_.pictureFailed() || processors; // (never: nothing to wait for)
-    if (!small && !last && !never && ++screenFirstWaits_ < 5 + late) return false;
+    if (!small && !last && !never && ++screenFirstWaits_ < 5) return false;
     SDL_Log("picture stroke: %s, the mesh takes this stroke%s", small ? "a small brush on a Micro level" : "no picture to paint on", processors && !small ? " (it would go by the processor)" : "");
     renderer_.dropPicture();
     screenFirst_ = ScreenFirst::Off;
@@ -1193,6 +1194,12 @@ void App::screenFirstLay(PictureStroke& p) {
     std::string from; // one letter a dab, in order
     for (const ScreenSculpt::OnMesh& d : pic.onMesh(nullptr, nullptr)) from += "-pma"[size_t(d.from)];
     SDL_Log("picture stroke: its dabs' places, p from a pixel, m from the points' mean, a asked of the mesh, - from the picture alone: %s", from.c_str());
+    if (static const bool asked = std::getenv("SF_STROKE_LOG") != nullptr; asked) { // (tests: two plays by the clock may ask for a place one float step apart; only the same asking has to give the same bits)
+        uint64_t h = 1469598103934665603ull;
+        for (const ScreenSculpt::Dab& d : p.pic.askedFrom(0))
+            for (const float f : {d.x, d.y, d.radius, d.full, d.strength, d.focal, d.share, float(d.brush), d.invert ? 1.0f : 0.0f}) h = (h ^ std::bit_cast<uint32_t>(f)) * 1099511628211ull;
+        SDL_Log("picture stroke: its dabs as asked: %016llx", (unsigned long long)h);
+    }
     lay->laid = true;
 }
 
