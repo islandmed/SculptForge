@@ -284,7 +284,7 @@
 //                            guide_strength (Guide Strength), retopo_target (Target Quads), guide_strength_on_shelves / target_quads_on_shelves / level_on_shelves, voxel_resolution, voxel_resolution_on_shelves (shelf slots holding its slider), voxel_triangle_estimate (the line under it), voxel_highres_confirm (1 while
 //                            the above-512 confirmation is open),
 //                            qremesh_guides (guide curves on the active Part), fold_guides (the Fold guides among them), fold_strength / fold_width (Tool > Cloth), qremesh_guide_loops (closed ones),
-//                            guides_mode (1 while the QRemesh Guides brush is picked),
+//                            guides_mode (1 while the QRemesh Guides brush is picked), ring_preview (rings a click or letting go would add),
 //                            quads (quad pairs in the active Part), quad_percent (quads among its polygons)
 //                            mask_shape (0 MaskPen, 1 MaskLasso, 2 MaskRect, 7 MaskCircle), hide_shape (1 SelectLasso, 2 SelectRect, 7 SelectCircle, 8 CutCircle), cut_polyline_points, held_tile (the shape the left tray's tiles show while Ctrl / Ctrl+Shift is held: same numbers, -1 none)
 //                            subdiv_level (the current subdivision level, 1 = base; 0 without levels), sdiv_levels (0 = none)
@@ -1234,6 +1234,7 @@ double Demo::query(const std::string& name, bool& known) const {
         for (const QRemeshGuide& g : app_.doc_.qremeshGuides) n += g.closed;
         return double(n);
     }
+    if (name == "ring_preview") return double(app_.ringPreview_.size());
     if (name == "guides_mode") return app_.guidesMode_ ? 1.0 : 0.0;
     if (name == "facegroup_mode") return app_.faceGroupMode_ ? 1.0 : 0.0; // the Face group brush (PanelFaceGroupBrush.cpp)
     if (name == "facegroup_current") return double(app_.faceGroupCurrent_); // the picked group, or the one the last stroke made

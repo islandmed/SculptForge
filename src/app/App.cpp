@@ -5124,8 +5124,9 @@ void App::drawUi() {
         }
     }
     drawInsertPreview(); // a ghost of the piece at the drop point (InsertPreview.cpp); returns at once with Insert off
-    // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths.
-    const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && !(inputMods() & SDL_KMOD_SHIFT)) || sculptableHot() || forgesphereActive() ||
+    // In Gizmo mode (and with the QRemesh Guides brush) the brush ring shows only while Ctrl masks or Shift smooths
+    // (with Wrap Rings Shift+drag makes a row of rings).
+    const bool ringOff = gizmoActive() || stencil_.adjust || (guidesMode_ && (ringsOn() || !(inputMods() & SDL_KMOD_SHIFT))) || sculptableHot() || forgesphereActive() ||
                          uvToolActive() || tubeDraw_ || tubeActive() || edgesMode_ || polyMode_ ||
                          loopPick_ != LoopPick::Off;
     // (The S / O pop-up holds the mouse, but its ring shows where it opened, #138.)

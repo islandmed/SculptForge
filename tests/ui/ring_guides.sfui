@@ -1,0 +1,75 @@
+# Wrap Rings (Tool > Remesh > Guides): on a body, a click puts one ring round a limb, a drag tilts it (across the
+# limb along the stroke, up or down it towards the viewer), Shift+drag makes a row; symmetry mirrors them, Alt+click takes the whole row, Quad Remesh follows them.
+run new_starter_mesh name=full-body
+key f
+click "Remesh##tool.remesh"
+expect "QRemesh/Wrap Rings##qrings"
+hold ctrl
+hover "QRemesh/Wrap Rings##qrings"
+expect_help "Shift+drag along the limb"
+hold none
+click "QRemesh/Wrap Rings##qrings"
+expect_value guides_mode == 1
+snapshot
+camera 0 0
+expect_value qremesh_guides == 0
+# Down the arm: five rings, and five on the other one.
+hold shift
+drag_path 0.734 0.266 0.804 0.312 0.884 0.356 keep
+expect_value ring_preview == 5
+shot arm-drag
+# Shift let go before the pen: still a row.
+hold none
+release
+expect_status "5 rings added (mirrored)"
+expect_value qremesh_guides == 10
+expect_value qremesh_guide_loops == 10
+# Down the leg.
+hold shift
+drag_path 0.578 0.593 0.641 0.720 0.698 0.840
+hold none
+expect_value qremesh_guides == 20
+# Without Shift the same drag tips one ring; a short one shows it best.
+drag_path 0.600 0.593 0.604 0.620 0.608 0.640 keep
+expect_value ring_preview == 1
+shot tip-front
+release
+expect_status "1 ring added (mirrored)"
+expect_value qremesh_guides == 22
+orbit 90 0
+shot tip-side
+orbit -90 0
+click "QRemesh/Delete Last"
+expect_value qremesh_guides == 20
+# Across the waist, letting go beside the body: one ring, its own mirror image.
+drag_path 0.452 0.353 0.600 0.350 0.754 0.346
+expect_status "1 ring added"
+expect_value qremesh_guides == 21
+# A click on the neck.
+click_part "Full Body" 0.5 0.193
+expect_value qremesh_guides == 22
+expect_value qremesh_guide_loops == 22
+expect_value moved == 0
+shot rings-front
+orbit 150 0
+shot rings-back
+orbit -150 0
+# Delete Last takes the neck's ring, Alt+click a whole row.
+click "QRemesh/Delete Last"
+expect_value qremesh_guides == 21
+hold alt
+drag_path 0.578 0.593 0.579 0.593
+hold none
+expect_value qremesh_guides == 11
+hold shift
+drag_path 0.578 0.593 0.641 0.720 0.698 0.840
+hold none
+expect_value qremesh_guides == 21
+click "QRemesh/Quad Remesh"
+click "Proceed"                                # (the starter body has subdivision levels)
+wait_idle 200
+expect_status "followed 21 guides"
+click "Wire##view.wire"
+shot rings-remeshed
+orbit 150 0
+shot rings-remeshed-back

@@ -7,6 +7,7 @@
 
 #include "core/Commands.h"
 #include "core/PathStroke.h"
+#include "core/RingGuides.h"
 #include "core/SurfaceQuery.h"
 
 #include <algorithm>
@@ -110,13 +111,24 @@ std::vector<std::vector<vec3>> foldGuideLines(const std::vector<QRemeshGuide>& g
     return out;
 }
 
+float guideMirrorTolerance(const QRemeshGuide& guide, const vec3& m, float size) {
+    const float length = polylineLength(guide.points, guide.closed), n = float(guide.points.size());
+    const float close = 2.0f * length / std::max(n, 1.0f);
+    for (int axis = 0; axis < 3; ++axis) {
+        if (m[axis] > 0.0f) continue;
+        const float right = float(std::count_if(guide.points.begin(), guide.points.end(), [&](const vec3& p) { return p[axis] > 0.0f; }));
+        if (std::min(right, n - right) < 0.25f * n) return std::min(close, 0.01f * size);
+    }
+    return std::max(std::min(close, 0.01f * size), std::min(0.06f * length, 0.01f * size));
+}
+
 int addQRemeshGuide(std::vector<QRemeshGuide>& guides, const Mesh& mesh, const BVH& bvh, const std::vector<vec3>& path,
                     const Symmetry& symmetry, float step, bool fold) {
     if (path.size() < 2 || mesh.triangleCount() == 0) return 0;
     const float diag = glm::length(mesh.bounds().extent());
     if (!(diag > 0.0f)) return 0;
-    if (step <= 0.0f) step = 0.005f * diag;
     const float length = polylineLength(path, false);
+    if (step <= 0.0f) step = 0.005f * diag;
     if (length < 4.0f * step) return 0;
     // Ends close together (within a tenth of the curve's length and a few steps): a loop.
     const bool closed = length > 12.0f * step && glm::length(path.back() - path.front()) < std::max(0.1f * length, 3.0f * step);
@@ -139,10 +151,11 @@ int addQRemeshGuide(std::vector<QRemeshGuide>& guides, const Mesh& mesh, const B
     for (const vec3& m : Sculptor::mirrors(symmetry)) {
         if (m == vec3(1.0f)) continue;
         QRemeshGuide copy = g;
-        for (vec3& p : copy.points) p = snapToSurface(mesh, bvh, p * m, 4.0f * step, scratch);
+        // (At least the usual reach: a ring round a finger has small steps, and the two hands are never quite alike.)
+        for (vec3& p : copy.points) p = snapToSurface(mesh, bvh, p * m, 4.0f * std::max(step, 0.005f * diag), scratch);
         // A curve that is its own mirror image (a loop round the mouth, across the middle) is kept once.
         bool same = false;
-        for (const QRemeshGuide& a : added) same |= meanDistance(copy.points, a.points, a.closed) < 2.0f * step;
+        for (const QRemeshGuide& a : added) same |= meanDistance(copy.points, a.points, a.closed) < guideMirrorTolerance(g, m, diag);
         if (!same) added.push_back(std::move(copy));
     }
     guides.insert(guides.end(), added.begin(), added.end());
@@ -289,10 +302,67 @@ void registerGuideKind(CommandRegistry& reg, bool fold) {
              }});
 }
 
+void registerRingCommand(CommandRegistry& reg) {
+    using T = ParamSpec::Type;
+    reg.add({"qremesh_guide_ring",
+             "Quad Remesh Guides: rings that wrap all the way round a limb (an arm, a leg, a finger) of the active Part, for "
+             "Quad Remesh's edge loops to follow. With `to`, `count` rings evenly spaced from `at` to there.",
+             {{"at", T::String, "A point \"x,y,z\" on or near the surface of the limb.", true},
+              {"to", T::String, "The other end of a row of rings \"x,y,z\", further along the same limb.", false},
+              {"count", T::Number, "How many rings from `at` to `to` (1-64). Default 5.", false},
+              {"normal", T::String, "One ring in the plane with this normal \"x,y,z\". Default: square to the limb, whose "
+                                    "direction is found from the surface.", false},
+              {"symmetry", T::String, "Mirror the rings across these planes through the centre, e.g. \"x\". Default: none.", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 if (doc.mesh.triangleCount() == 0) return {false, "Quad Remesh Guides: the Part is empty"};
+                 vec3 at, to, normal;
+                 if (!parseVec3(argString(a, "at"), at)) return {false, "at must be a point \"x,y,z\""};
+                 if (a.contains("to") && a.contains("normal")) return {false, "give to or normal, not both"};
+                 Symmetry s{false, false, false};
+                 for (char c : argString(a, "symmetry")) {
+                     if (c == 'x' || c == 'X') s.x = true;
+                     else if (c == 'y' || c == 'Y') s.y = true;
+                     else if (c == 'z' || c == 'Z') s.z = true;
+                     else return {false, "symmetry takes the letters x, y and z"};
+                 }
+                 doc.syncBvh();
+                 std::vector<SurfaceRing> rings;
+                 if (a.contains("to")) {
+                     if (!parseVec3(argString(a, "to"), to)) return {false, "to must be a point \"x,y,z\""};
+                     const double n = argNumber(a, "count", 5.0);
+                     if (!(n >= 1.0 && n <= double(kMaxRings))) return {false, "count must be 1 to 64"};
+                     // The straight line, laid onto the limb.
+                     const float reach = 0.1f * glm::length(doc.mesh.bounds().extent());
+                     std::vector<uint32_t> scratch;
+                     std::vector<vec3> path;
+                     for (int i = 0; i <= 64; ++i)
+                         path.push_back(snapToSurface(doc.mesh, doc.bvh, glm::mix(at, to, float(i) / 64.0f), reach, scratch));
+                     rings = ringsAlong(doc.mesh, doc.bvh, path, int(n));
+                 } else {
+                     SurfaceRing r;
+                     bool ok = false;
+                     if (a.contains("normal")) {
+                         if (!parseVec3(argString(a, "normal"), normal) || !(glm::length(normal) > 1e-6f))
+                             return {false, "normal must be a direction \"x,y,z\""};
+                         ok = ringThrough(doc.mesh, doc.bvh, at, normal, r);
+                     } else {
+                         ok = ringAround(doc.mesh, doc.bvh, at, r);
+                     }
+                     if (ok) rings.push_back(std::move(r));
+                 }
+                 const int added = addRingGuides(doc.qremeshGuides, doc.mesh, doc.bvh, rings, s);
+                 if (added == 0) return {false, "Quad Remesh Guides: no ring closes there (off the Part, or an open hole in the way)"};
+                 doc.modified = true;
+                 return {true, std::to_string(added) + " ring guides added; " +
+                                   std::to_string(doc.qremeshGuides.size() - foldGuideCount(doc.qremeshGuides)) + " guides on the Part"};
+             }});
+}
+
 } // namespace
 
 void registerQRemeshGuideCommands(CommandRegistry& reg) {
     registerGuideKind(reg, false);
+    registerRingCommand(reg);
     registerGuideKind(reg, true);
 }
 
