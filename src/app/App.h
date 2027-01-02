@@ -5054,11 +5054,6 @@ private:
     void useTool(const PressTool& t); // the flags only, no side effects: for the length of a replayed press
     void applyDrawn(const HeldPointer::Drawn& d);
     std::optional<CanvasRect> replayCanvas_; // canvasRect() while a held press is replayed
-    bool heldPressIsDown() const { // the last press held has not been let go
-        for (auto h = heldPointer_.rbegin(); h != heldPointer_.rend(); ++h)
-            if (h->kind != HeldPointer::Move) return h->kind == HeldPointer::Down;
-        return false;
-    }
     std::vector<HeldPointer> heldPointer_;
     void holdPress(HeldPointer down); // this press, and what the pointer does until its release, waits in drainQueue_
     HeldPointer pressNow(float x, float y, Uint8 button);

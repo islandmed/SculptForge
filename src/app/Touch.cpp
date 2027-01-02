@@ -312,6 +312,7 @@ bool App::touchMouseEvent(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (e.button.which != SDL_TOUCH_MOUSEID || e.button.button != SDL_BUTTON_LEFT) return false;
         if (touchSwallowMouse_ || touch_.gesture()) return true;
+        if (!heldButtonDown()) splitToPointer(e.button.x, e.button.y); // (the pane it presses in, as for the mouse)
         // (A floating window the finger only now reached: ImGui's hover is a frame behind, as for the mouse, #161.)
         if (ImGui::GetIO().WantCaptureMouse || !canvasRect().contains(e.button.x, e.button.y) || touchOnPanel(e.button.x, e.button.y)) return false;
         touchPress_ = {true, e.button.x, e.button.y, e.button.clicks, now()};

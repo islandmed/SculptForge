@@ -2701,6 +2701,8 @@ void App::dispatchEvent(const SDL_Event& event) {
         // Strokes and navigation start only on the canvas, never on the shell around it.
         // (Nor under a floating window the pointer only now reached: ImGui's hover is a frame behind, #161.)
         // (Nor while the S / U / I / O pop-up follows the pointer: that click keeps or cancels the value.)
+        // (Split view: pressed in the other pane, which no move has made the working one yet: a tap, or the moves are held behind a stroke still being laid.)
+        if (!heldButtonDown()) splitToPointer(e.button.x, e.button.y);
         if (!io.WantCaptureMouse && canvasRect().contains(e.button.x, e.button.y) &&
             !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !PickerUi::sliderGrabsPress() && !pressSpent_) {
             mouseClicks_ = e.button.clicks;
@@ -2901,7 +2903,6 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (screenFirstPress(x, y, button)) return; // (strokes on the picture still being laid: ScreenFirst.cpp)
     if (holdingPointer_ || strokeDraining() || !drainQueue_.empty()) { // the last stroke's dabs still being placed (or what waited for them): this press waits
         viewWhileHeld_ = false;
-        if (!heldPressIsDown()) splitToPointer(x, y); // (it is held with its own pane's view)
         holdPress(pressNow(x, y, button));
         mouseX_ = x;
         mouseY_ = y;
