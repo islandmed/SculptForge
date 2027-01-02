@@ -4836,9 +4836,19 @@ void Renderer::applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int 
     gl::Viewport(int(frameViewport_.x), int(frameViewport_.y), int(frameViewport_.z), int(frameViewport_.w)); // (as draw() left it)
 }
 
+const char* Renderer::pictureRefusal(const Camera& camera) const {
+    if (viewSpoiled_ && ahead_ < Ahead::Taken) return "the view's drawing was used since the last frame";
+    if (pictureFrom_.z == 0) return "no frame since the last picture";
+    if (!viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_)) return "the last frame had another size";
+    if (camera.view() != frameView_ || camera.projection() != frameProj_) return "the last frame showed another view";
+    if (!pictureLook_.material.drawable()) return "the material isn't ready";
+    return nullptr;
+}
+
 bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int& w, int& h, glm::mat4& view, glm::mat4& proj, bool facts,
                            std::vector<uint8_t>* takes, uint64_t scene) {
     pictureHeld_ = wasAhead_ = false;
+    holdWhy_ = "";
     viewAsDrawn_.reset();
     if (takes) takes->clear();
     if (facts && !takes && takeAhead(camera, scene, depth)) {
@@ -4846,17 +4856,14 @@ bool Renderer::holdPicture(const Camera& camera, std::vector<float>& depth, int&
         return pictureHeld_ = wasAhead_ = true;
     }
     ahead_ = Ahead::None;
-    if (viewSpoiled_) return false; // (the next frame's)
-    if (pictureFrom_.z == 0 || !viewFbo_ || pictureFrom_ != glm::ivec3(viewW_, viewH_, viewSamples_) || camera.view() != frameView_ ||
-        camera.projection() != frameProj_ || !pictureLook_.material.drawable())
-        return false;
+    if (const char* why = pictureRefusal(camera)) return holdWhy_ = why, false; // (the next frame's)
     const glm::ivec4 rect = pictureRect_;
     cardNote("before the picture");
-    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr, activeMasked() ? takes : nullptr)) return false;
+    if (!picture_.hold(viewFbo_, viewResolveFbo_, viewW_, viewH_, rect, depth, facts ? std::function<bool()>([this] { return drawFacts(); }) : nullptr, activeMasked() ? takes : nullptr)) return holdWhy_ = "the card couldn't copy the drawing", false;
     cardNote("with the picture");
     if (drawList_.size() > 1 && !(picture_.hasFacts() ? drawBehind(camera) : activeDepth(depth))) { // (the card knows what is behind the active Part, the processor only what is in front)
         pictureFrom_ = glm::ivec3(0); // (the view's depth is no longer the whole scene's)
-        return false;
+        return holdWhy_ = "the other Parts couldn't be drawn apart", false;
     }
     w = rect.z, h = rect.w, view = pictureView_ = frameView_, proj = pictureProj_ = frameProj_;
     return pictureHeld_ = true;

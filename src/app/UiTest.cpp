@@ -3702,6 +3702,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_end_leftovers") return double(app_.strokeEndLeftovers_);
     if (name == "stroke_end_repacks") return double(app_.strokeEndRepacks_);
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
+    if (name == "held_views_drawn") return double(app_.heldViewsDrawn_); // held presses whose view, turned away from since, was drawn once more
     if (name == "held_press_frames") return double(app_.heldPressFrames_); // held presses that waited for the picture of a model changed just before
     if (name == "commands_waiting") return double(app_.drainQueue_.size()); // what was asked for while a stroke is being laid: an undo, the next press
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;

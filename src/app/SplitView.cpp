@@ -176,6 +176,7 @@ float App::splitSecondaryResolution() const {
 }
 
 void App::drawSceneViews(int fbW, int fbH, int samples) {
+    sceneDrawn_ = {fbW, fbH, samples};
     if (!uiPrefs_.splitView) {
         perf_.samplesUsed = renderer_.drawView(camera_, fbW, fbH, renderSettings_, canvasViewport(fbW, fbH), samples);
         return;
