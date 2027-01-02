@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The site's lion icons (owner 12-31) from lion/lion-1024.webp: tools/brand/lion_icons.py (needs Pillow). After a change: a new ?v= on every page.
-The lion head: CC0 scan from Poly Haven by Tina, restyled with AI. The desktop app icon and the shop keep the cube (make_icons.py)."""
+The lion head is made from a CC0 scan by Tina on Poly Haven. No AI image step. The desktop app icon and the shop keep the cube (make_icons.py)."""
 import os
 from PIL import Image,ImageDraw,ImageFilter,ImageEnhance
 H=os.path.dirname(os.path.abspath(__file__));S=Image.open(H+'/lion/lion-1024.webp').convert('RGB');out=os.path.join(H,'..','..','website')
