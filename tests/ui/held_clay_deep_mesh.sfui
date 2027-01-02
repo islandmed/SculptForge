@@ -77,6 +77,8 @@ wait 0.1
 expect_value stroke_draining == 1
 drag_path 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 view S=0.8
 expect_value stroke_draining == 1
+# (and no drawing of the press's own view: with it the stroke goes on the picture, held_clay_deep_turned.sfui)
+env SF_HELD_VIEW 0
 env SF_MOVE_LAY_MS 0
 camera 25 0
 brush_size 60
