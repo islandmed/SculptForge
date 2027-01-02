@@ -85,6 +85,8 @@ public:
     bool testing() const { return testing_; }
     const std::vector<std::string>& failures() const { return failures_; }
     int stepsRun() const { return int(step_); }
+    // The frame loop stopped before the script's end (its frame limit): a failure that names the line it had reached.
+    void failUnfinished(int frames);
     // Every piece of text drawn in the last frame (ImGui log capture), for expect_text.
     void setFrameText(std::string text) { frameText_ = std::move(text); }
     std::string shortcutsMarkdown() const; // dump_shortcuts: the default shortcuts as Markdown tables
@@ -202,9 +204,9 @@ private:
     float stepTime_ = 0.0f;
     // SF_UI_PROFILE=1 (docs/testing-flow.md): the real time each script line took, printed when the script ends.
     std::set<std::string> idConflictsSeen_;   // the ID conflicts already reported in this run (reportIdConflicts)
-    std::vector<int> stepLines_;              // the script line each step came from
-    std::vector<std::string> scriptLines_;    // the script's lines, for the report
-    std::vector<double> lineSeconds_;         // real seconds spent on each line
+    std::vector<int> stepLines_;              // the script line each step came from (always: failUnfinished names it)
+    std::vector<std::string> scriptLines_;    // the script's lines, for the report (always)
+    std::vector<double> lineSeconds_;         // real seconds spent on each line (only with SF_UI_PROFILE)
     std::chrono::steady_clock::time_point lastUpdate_{};
     // The longest real time between two frames since it was last read (UI tests: longest_frame_ms; reading resets it).
     std::chrono::steady_clock::time_point lastFrame_{};

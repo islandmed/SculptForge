@@ -184,7 +184,7 @@ TEST(os_video_sf_video_encoder_ffmpeg_turns_the_os_encoder_off) {
 // exports use: a 30 s 1080p30 timelapse (900 frames) and a 360-degree turntable (360 frames 1080p60). Frames are a lit
 // sphere turning over a gradient, as a turntable looks. Prints seconds, MB and the bit rate per backend.
 TEST(nightly_video_encoder_bench) {
-    if (!std::getenv("SF_VIDEO_BENCH")) return;
+    if (!std::getenv("SF_VIDEO_BENCH")) SF_SKIP("set SF_VIDEO_BENCH=1");
     const int w = 1920, h = 1080;
     auto frameAt = [&](int i, int n, std::vector<uint8_t>& px) {
         px.resize(size_t(w) * h * 4);

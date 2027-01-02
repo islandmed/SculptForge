@@ -392,12 +392,12 @@ void Demo::update(float dt) {
         }
         // SF_UI_FRAME_LOG=1 (with SF_UI_PROFILE=1): one log line per frame, "uiframe LINE MS", for percentile tables.
         static const bool frameLog = std::getenv("SF_UI_FRAME_LOG") != nullptr;
-        if (frameLog && lastFrame_.time_since_epoch().count() != 0)
+        if (frameLog && !lineSeconds_.empty() && lastFrame_.time_since_epoch().count() != 0)
             SDL_Log("uiframe %d %.2f", step_ < stepLines_.size() ? stepLines_[step_] : -1,
                     std::chrono::duration<double, std::milli>(now - lastFrame_).count());
         lastFrame_ = now;
     }
-    if (!stepLines_.empty()) { // SF_UI_PROFILE: the frame just drawn belongs to the step that was running
+    if (!lineSeconds_.empty()) { // SF_UI_PROFILE: the frame just drawn belongs to the step that was running
         const auto now = std::chrono::steady_clock::now();
         if (lastUpdate_.time_since_epoch().count() != 0 && step_ < stepLines_.size())
             lineSeconds_[size_t(stepLines_[step_])] += std::chrono::duration<double>(now - lastUpdate_).count();
@@ -414,7 +414,7 @@ void Demo::update(float dt) {
             return;
         }
         // (a step that finishes here, like a run line, is charged its own time: not the next line's frame)
-        if (step_ < stepLines_.size()) {
+        if (!lineSeconds_.empty() && step_ < stepLines_.size()) {
             const auto now = std::chrono::steady_clock::now();
             lineSeconds_[size_t(stepLines_[step_])] += std::chrono::duration<double>(now - lastUpdate_).count();
             lastUpdate_ = now;
@@ -561,7 +561,7 @@ float Demo::fade() const {
 // ---------------------------------------------------------------- building blocks
 
 void Demo::printProfile() const {
-    if (stepLines_.empty()) return;
+    if (lineSeconds_.empty()) return;
     std::vector<int> order;
     double total = 0;
     for (size_t i = 0; i < lineSeconds_.size(); ++i) {

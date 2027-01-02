@@ -771,6 +771,16 @@ std::string xfailLine(const std::string& script) {
 }
 } // namespace
 
+// The most frames a script gets, in a UI test as in a recording: 30 minutes of its own time. One that isn't at its end by
+// then FAILS (Demo::failUnfinished); until 2027-01 it passed, and ui_monkey_many ran 73 of its 200 seeds.
+// SF_UI_MAX_FRAMES=N lowers the limit, for the test of this (tests/ui_frame_limit_test.py); it can't raise it.
+static int frameLimit(int fps) {
+    const int most = fps * 60 * 30;
+    const char* env = std::getenv("SF_UI_MAX_FRAMES");
+    const int asked = env ? std::atoi(env) : 0;
+    return asked > 0 ? std::min(asked, most) : most;
+}
+
 int App::runUiTest(int w, int h, int fps) {
     // Same frame loop as a recording, but frames are only read back for screenshots.
     std::vector<uint8_t> rgba;
@@ -808,7 +818,8 @@ int App::runUiTest(int w, int h, int fps) {
     const auto recordStart = std::chrono::steady_clock::now();
     int lateFrames = 0;
     bool videoBroken = false;
-    while (frames < fps * 60 * 30) {
+    const int maxFrames = frameLimit(fps);
+    while (frames < maxFrames) {
         if (timed && (frames == 1 || frames == 5 || frames == 20)) {
             std::fprintf(stderr, "frames to %2d: polls %.1f, new frame %.1f, UI %.1f, scene %.1f ms\n", frames, frameMs[0],
                          frameMs[1], frameMs[2], frameMs[3]);
@@ -976,6 +987,12 @@ int App::runUiTest(int w, int h, int fps) {
                 videoOk ? "" : " (ffmpeg failed)");
         if (!videoOk) return 1;
     }
+    if (!demo_->finished()) { // (before the known failures: a known bug isn't a script that never ends)
+        demo_->printProfile();
+        demo_->failUnfinished(frames);
+        for (const auto& f : demo_->failures()) std::fprintf(stderr, "FAIL %s\n", f.c_str());
+        return 1;
+    }
     demo_->printProfile();
     const std::string known = xfailLine(options_.uiTest);
     if (!known.empty()) {
@@ -1101,7 +1118,8 @@ int App::runRecording() {
     std::vector<uint8_t> rgba, frame;
     const float dt = 1.0f / float(fps);
     int frames = 0, written = 0;
-    while (!demo_->finished() && frames < fps * 60 * 30) {
+    const int maxFrames = frameLimit(fps);
+    while (!demo_->finished() && frames < maxFrames) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
         } // the demo provides all input
@@ -1176,6 +1194,11 @@ int App::runRecording() {
     const bool recorded = encoder.finish(recordError); // (a failure is said once to the log)
     if (!status_.empty()) SDL_Log("Last status: %s", status_.c_str());
     if (recorded) SDL_Log("Recorded %d frames (%.1f s) to %s", written, float(written) / float(fps), options_.recordPath.c_str());
+    if (recorded && !demo_->finished()) {
+        demo_->failUnfinished(frames);
+        for (const auto& f : demo_->failures()) std::fprintf(stderr, "FAIL %s\n", f.c_str());
+        return 1;
+    }
     return recorded ? 0 : 1;
 }
 

@@ -649,7 +649,7 @@ TEST(figure_pose_parts_of_very_different_density) {
 // everything), then Apply; Begin / Apply times and peak memory go to stdout and to SF_FIGURE_POSE_OUT if set.
 TEST(nightly_figure_pose_bench) {
     const char* env = std::getenv("SF_FIGURE_POSE_MTRIS");
-    if (!env || !*env) return;
+    if (!env || !*env) SF_SKIP("set SF_FIGURE_POSE_MTRIS=2,20,50 (sizes in millions of triangles)");
     const char* outPath = std::getenv("SF_FIGURE_POSE_OUT");
     if (outPath) std::filesystem::create_directories(std::filesystem::path(outPath).parent_path());
     std::FILE* out = outPath ? std::fopen(outPath, "w") : nullptr;

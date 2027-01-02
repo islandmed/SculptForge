@@ -537,7 +537,21 @@ bool Demo::parseModeStep(int line, const std::vector<std::string>& w, std::strin
         const int steps = std::atoi(w[2].c_str()), count = w.size() > 3 && w[3].rfind("known=", 0) != 0 ? std::atoi(w[3].c_str()) : 1;
         for (const std::string& a : w)
             if (a.rfind("known=", 0) == 0 && !loadKnownFailures(a.substr(6), error)) return false;
-        for (int k = 0; k < count; ++k)
+        // SF_MONKEY_SHARD=K/N: only the Kth of N equal runs of seeds (ui_monkey_many_KofN: 200 seeds in one process are
+        // more frames than a script gets, App.cpp frameLimit).
+        int first = 0, last = count;
+        if (const char* sh = std::getenv("SF_MONKEY_SHARD"); sh && *sh && count > 1) {
+            int k = -1, n = 0;
+            if (std::sscanf(sh, "%d/%d", &k, &n) != 2 || n < 1 || n > count || k < 0 || k >= n) {
+                error = std::string("monkey: SF_MONKEY_SHARD=") + sh + " is not K/N with 0 <= K < N <= COUNT";
+                return false;
+            }
+            first = count * k / n;
+            last = count * (k + 1) / n;
+            SDL_Log("monkey: shard %d/%d: seeds %llu to %llu", k, n, (unsigned long long)(seed + uint64_t(first)),
+                    (unsigned long long)(seed + uint64_t(last) - 1));
+        }
+        for (int k = first; k < last; ++k)
             if (!buildMonkey(line, seed + uint64_t(k), steps, error)) return false;
     } else {
         handled = false;

@@ -99,7 +99,7 @@ TEST(decimate_valence_cap_keeps_flat_areas_even) {
 // SF_DECIMATE_AB=1 (ctest entry decimate_valence_ab, labels bench;nightly): time, valence, slivers and deviation with
 // the cap and without, on flat and on sculpt-like meshes, to the Pose Mesh share (1.5 %) and a typical Decimate (10 %).
 TEST(nightly_decimate_valence_cap) {
-    if (!std::getenv("SF_DECIMATE_AB")) return;
+    if (!std::getenv("SF_DECIMATE_AB")) SF_SKIP("set SF_DECIMATE_AB=1");
     const char* outPath = std::getenv("SF_DECIMATE_AB_OUT");
     if (outPath) std::filesystem::create_directories(std::filesystem::path(outPath).parent_path());
     std::FILE* out = outPath ? std::fopen(outPath, "w") : nullptr;

@@ -465,7 +465,7 @@ TEST(boolean_modes_saved_in_project) {
 // Opt-in bench (labels bench + nightly): SF_BOOLEAN_BENCH=1 times Union / Subtract / Intersect of two quad spheres of
 // 100k and of 1M triangles each, overlapping by half a radius (best of 3), and the live preview's path (shapes only).
 TEST(nightly_boolean_bench) {
-    if (!std::getenv("SF_BOOLEAN_BENCH")) return;
+    if (!std::getenv("SF_BOOLEAN_BENCH")) SF_SKIP("set SF_BOOLEAN_BENCH=1");
     for (int res : {91, 289}) { // 6 * 2 * res^2 triangles: ~100k, ~1M
         const Mesh a = makeQuadSphere(res, 2.0f);
         Mesh b = makeQuadSphere(res, 2.0f);

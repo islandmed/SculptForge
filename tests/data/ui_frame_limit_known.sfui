@@ -1,0 +1,4 @@
+# xfail: FRAME-LIMIT a script that stops at the limit is not the known failure it waits for
+run new_sphere subdivisions=3
+wait 2
+wait 3

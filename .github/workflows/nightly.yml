@@ -82,7 +82,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --parallel 4 --target sculptforge
       # (perf_*, render_check_gpu*, ui_idle_cpu_30s and bench_scene_names measure the GPU or a CPU at rest: the PC's)
-      # ui_monkey_many joins when it is green again: it fails ~60 of its 200 seeds ("a plain stroke didn't change the mesh")
+      # ui_monkey_many_* join when they are green again: it failed ~60 of its 200 seeds ("a plain stroke didn't change the mesh")
       # on the PC as on Mesa (PC logs since 11-23), a fix task, not a runner limit.
       - name: UI checks labelled nightly (the warm server's memory)
         run: |

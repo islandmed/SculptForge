@@ -853,6 +853,15 @@ std::string number(double v) {
 std::vector<std::string> splitScriptWords(const std::string& line) { return splitWords(line); }
 std::string restOfLine(const std::string& line, int skip) { return restOf(line, skip); }
 
+void Demo::failUnfinished(int frames) {
+    if (finished()) return;
+    const int line = step_ < stepLines_.size() ? stepLines_[step_] : 0;
+    std::string message = "not finished after " + std::to_string(frames) + " frames, the most a run gets: step " +
+                          std::to_string(step_ + 1) + " of " + std::to_string(steps_.size());
+    if (line > 0 && size_t(line) < scriptLines_.size()) message += ", at \"" + scriptLines_[size_t(line)] + "\"";
+    failures_.push_back(scriptName_ + ":" + std::to_string(line) + ": " + message + (context_.empty() ? "" : " [" + context_ + "]"));
+}
+
 void Demo::fail(int line, const std::string& message) {
     if (softEnd_ != kNoCase && knownFailure(softEnd_, message)) return; // (a known mode matrix failure: its fix task)
     failures_.push_back(scriptName_ + ":" + std::to_string(line) + ": " + message + (context_.empty() ? "" : " [" + context_ + "]"));
@@ -8543,11 +8552,11 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
     wait(0.2f); // first frames: windows find their places
     std::string line;
     int n = 0;
-    if (profile) scriptLines_.push_back("");
+    scriptLines_.push_back("");
     while (std::getline(f, line)) {
         ++n;
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (profile) scriptLines_.push_back(line);
+        scriptLines_.push_back(line);
         auto words = splitWords(line);
         if (words.empty()) continue;
         lineText_ = line;
@@ -8578,13 +8587,11 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
             return false;
         }
         setupLines_.push_back(line); // (a generated case's replay file starts with the lines before it)
-        if (profile) stepLines_.resize(steps_.size(), n); // (steps the line added; the first wait counts as line 0)
+        stepLines_.resize(steps_.size(), n); // (steps the line added; the first wait counts as the first line)
     }
     wait(0.1f);
-    if (profile) {
-        stepLines_.resize(steps_.size(), 0);
-        lineSeconds_.assign(scriptLines_.size(), 0.0);
-    }
+    stepLines_.resize(steps_.size(), 0);
+    if (profile) lineSeconds_.assign(scriptLines_.size(), 0.0);
     return true;
 }
 

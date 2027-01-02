@@ -1516,25 +1516,25 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Opt-in benches: own entry, labels bench + nightly (T0, CI and the shards never run them), hard timeout.
   # SF_FIGURE_POSE_MTRIS=2,20,50 selects the sizes (tests/test_figure_pose.cpp); without it the entry does nothing.
   add_test(NAME figure_pose_bench COMMAND sculptforge_tests --nightly nightly_figure_pose_bench)
-  set_tests_properties(figure_pose_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  set_tests_properties(figure_pose_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
   # SF_TEXTURE_16K_BENCH=1: 2K to 16K texture painting, PNG save / load and a layer composite (tests/test_texture_16k.cpp).
   add_test(NAME texture_16k_bench COMMAND sculptforge_tests --nightly nightly_texture_16k_bench)
-  set_tests_properties(texture_16k_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  set_tests_properties(texture_16k_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
   # SF_VIDEO_BENCH=1: the system's H.264 encoder vs ffmpeg on a 30 s 1080p timelapse and a 360 turntable (tests/test_os_video_encoder.cpp).
   add_test(NAME video_encoder_bench COMMAND sculptforge_tests --nightly nightly_video_encoder_bench)
-  set_tests_properties(video_encoder_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  set_tests_properties(video_encoder_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
   # SF_BOOLEAN_BENCH=1: Part Booleans on 2 x 100k and 2 x 1M triangles (tests/test_mesh_boolean.cpp).
   add_test(NAME boolean_bench COMMAND sculptforge_tests --nightly nightly_boolean_bench)
-  set_tests_properties(boolean_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  set_tests_properties(boolean_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
   # SF_TUBE_SUBTRACT_BENCH=1: Tube Subtract on 100k, 1M and 5M triangle spheres (tests/test_tube.cpp).
   add_test(NAME tube_subtract_bench COMMAND sculptforge_tests --nightly nightly_tube_subtract_bench)
-  set_tests_properties(tube_subtract_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  set_tests_properties(tube_subtract_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
   # SF_TUBE_REPEAT_BENCH=1: a Repeat Part of ~200 copies following a curve point dragged on a 1M-triangle sphere (tests/test_tube.cpp).
   add_test(NAME tube_repeat_bench COMMAND sculptforge_tests --nightly nightly_tube_repeat_drag_bench)
-  set_tests_properties(tube_repeat_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  set_tests_properties(tube_repeat_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
   # SF_DECIMATE_AB=1: decimate() with and without its valence cap (tests/test_decimate_valence.cpp).
   add_test(NAME decimate_valence_ab COMMAND sculptforge_tests --nightly nightly_decimate_valence_cap)
-  set_tests_properties(decimate_valence_ab PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  set_tests_properties(decimate_valence_ab PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
   # A stand-in for Brush, COLMAP and ffmpeg (tests/tools/fake_splat_tools.cpp): splat training is tested without a GPU.
   add_executable(sf_fake_splat_tools tests/tools/fake_splat_tools.cpp)
   target_include_directories(sf_fake_splat_tools PRIVATE third_party/stb)
@@ -2676,6 +2676,12 @@ if(SCULPTFORGE_BUILD_TESTS)
                $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/record_clip.sfui ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/e2e_record_clip)
       set_tests_properties(e2e_record_clip PROPERTIES LABELS "ui;e2e" TIMEOUT 300 SKIP_RETURN_CODE 77)
     endif()
+    # A script that is still running at the frame limit is red, in a UI test and in a recording (App.cpp, frameLimit).
+    if(Python3_Interpreter_FOUND)
+      add_test(NAME ui_frame_limit COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui_frame_limit_test.py
+               $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/data ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/ui_frame_limit)
+      set_tests_properties(ui_frame_limit PROPERTIES LABELS ui TIMEOUT 300)
+    endif()
     # Splat training (also started by a phone scan) runs the fake Brush / COLMAP / ffmpeg.
     sculptforge_ui_test(splat_train_1440 splat_train --size 1440x900) # the tool prompts and the progress overlay (shots)
     sculptforge_ui_test(splat_train_2880 splat_train --size 2880x1800)
@@ -3532,8 +3538,12 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_property(TEST ui_mode_matrix_${k}of8 APPEND PROPERTY ENVIRONMENT SF_UI_TIMEOUT=590 SF_MODE_MATRIX_SHARD=${k}/8)
     endforeach()
     # Seeded user-action fuzz, many seeds (tests/ui/monkey.sfui runs a few in T0): nightly only (T3).
-    sculptforge_ui_test(monkey_many nightly/monkey_many)
-    set_tests_properties(ui_monkey_many PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)
+    # In four parts of 50 seeds: all 200 in one process are more frames than a script gets (App.cpp, frameLimit).
+    foreach(k RANGE 3)
+      sculptforge_ui_test(monkey_many_${k}of4 nightly/monkey_many)
+      set_tests_properties(ui_monkey_many_${k}of4 PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)
+      set_property(TEST ui_monkey_many_${k}of4 APPEND PROPERTY ENVIRONMENT SF_UI_TIMEOUT=1790 SF_MONKEY_SHARD=${k}/4)
+    endforeach()
     # The human-like stroke sweep (tests/ui/stroke_synth_sweep.sfui; T0 runs 3 seeds per brush) for 200 seeds (~2-4 min).
     sculptforge_ui_test(stroke_synth_sweep_night stroke_synth_sweep)
     set_tests_properties(ui_stroke_synth_sweep_night PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)

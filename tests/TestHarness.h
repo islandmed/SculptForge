@@ -23,6 +23,7 @@ namespace sf::test {
 
 inline int g_failures = 0;
 inline int g_checks = 0;
+inline bool g_skipped = false; // the running test measured nothing (SF_SKIP)
 
 struct TestCase {
     const char* name;
@@ -33,6 +34,14 @@ inline std::vector<TestCase>& registry() {
     static std::vector<TestCase> r;
     return r;
 }
+// An opt-in bench without its switch: `if (!std::getenv("SF_X_BENCH")) SF_SKIP("set SF_X_BENCH=1");` says [SKIP], not
+// [ OK ], and a run in which every test skipped ends with exit code 77 (SKIP_RETURN_CODE: Skipped, not Passed).
+#define SF_SKIP(why)                          \
+    do {                                      \
+        std::printf("  skipped: %s\n", why); \
+        sf::test::g_skipped = true;           \
+        return;                               \
+    } while (0)
 struct Register {
     Register(const char* n, std::function<void()> f, const char* file) { registry().push_back({n, std::move(f), file}); }
 };

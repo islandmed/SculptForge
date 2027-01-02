@@ -1,0 +1,4 @@
+# More frames than tests/ui_frame_limit_test.py lets it have: the run must end red and name the line it had reached.
+run new_sphere subdivisions=3
+wait 2
+wait 3

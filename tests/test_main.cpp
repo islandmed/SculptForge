@@ -164,7 +164,7 @@ int main(int argc, char** argv) {
             filters.push_back(argv[i]);
         }
     }
-    int ran = 0;
+    int ran = 0, skipped = 0;
     for (std::size_t index = 0; index < registry().size(); ++index) {
         const auto& t = registry()[index];
         if (after) {
@@ -182,6 +182,7 @@ int main(int argc, char** argv) {
         std::printf("[ RUN] %s\n", t.name);
         std::fflush(stdout); // so a crash still shows which test was running
         int before = g_failures;
+        g_skipped = false;
         const auto start = std::chrono::steady_clock::now();
         try {
             t.fn();
@@ -191,9 +192,12 @@ int main(int argc, char** argv) {
         }
         const long long ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-        std::printf("%s %s (%lld ms)\n", g_failures == before ? "[ OK ]" : "[FAIL]", t.name, ms);
+        std::printf("%s %s (%lld ms)\n", g_failures != before ? "[FAIL]" : g_skipped ? "[SKIP]" : "[ OK ]", t.name, ms);
+        skipped += g_skipped;
         std::fflush(stdout);
     }
     std::printf("\n%d tests, %d checks, %d failures\n", ran, g_checks, g_failures);
+    if (skipped) std::printf("%d of them skipped: they measured nothing\n", skipped);
+    if (g_failures == 0 && ran > 0 && skipped == ran) return 77; // (CMakeLists.txt: SKIP_RETURN_CODE)
     return g_failures == 0 ? 0 : 1;
 }

@@ -355,6 +355,10 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   times file with `--match` for the tests you changed).
 - **Where the time goes**: `SF_UI_PROFILE=1` makes a UI test print its slowest script lines with real seconds
   (`SF_PC_ENV=SF_UI_PROFILE=1 ~/Work/.sf/pc.sh . -R ui_bake`).
+- **A run ends at 54,000 frames** (30 minutes of the script's own time at 30 frames a second). A script that isn't at its end
+  by then is red, with the line it had reached (`ui_frame_limit`): split it.
+- **Skipped is not passed**: an opt-in bench without its switch says `SF_SKIP("set SF_X_BENCH=1")` (tests/TestHarness.h), so
+  its entry reads Skipped. Give a new one `SKIP_RETURN_CODE 77` in CMakeLists.txt.
 - **Parallel runs** (`ctest -jN`, N > 1): timing checks get CI's slack (`SF_TIME_LIMIT_SCALE=4`, `timeLimit()` in
   tests/TestHarness.h). With `--threads-per-test auto` (pc.sh), each test process gets its share of the cores
   (`SF_THREADS`, core/ThreadPool.cpp), instead of ten pools each the size of the machine.
@@ -423,7 +427,7 @@ cover the class (src/app/UiTestModes.cpp); both run in T0 whenever the app chang
 - **`ui_monkey`** (tests/ui/monkey.sfui, a few seconds): 10 seeded sequences of 40 user actions (brushes, strokes,
   undo / redo, panels, mode toggles, view changes), then Esc and a brush, and the same invariants plus: the mesh is
   valid (finite, indices in range, watertight if it was), and undo back to the start restores it bit for bit.
-  `ui_monkey_many` (tests/ui/nightly/, T3) runs 200 more seeds.
+  `ui_monkey_many_0of4` to `_3of4` (tests/ui/nightly/, T3) run 200 more seeds, 50 each (`SF_MONKEY_SHARD=K/4`).
   Every seed starts from the same input style and sliders (`input_style sculptforge`, `reset_sliders`): preferences are
   not latches, and the Blender style's F (Size pop-up) once left a 0.5 px brush that made a plain stroke touch no vertex in
   every later seed. The generator frames by `action view.frame`, never by the key F (Size in the Blender style).
@@ -525,7 +529,7 @@ all one colour; the picture goes to `--ui-out` as `FAIL-cell-*.png`. A failing c
   `sculptforge_tests_nightly`. The `tests/perf/*.sfui` scripts are `perf_*` (labels ui and nightly).
 - `.github/workflows/nightly.yml` runs, once a day on main, on free standard runners (each job capped at 45 minutes):
   the nightly tests that don't need a GPU (`-L nightly -LE ui`); the UI checks labelled nightly that don't measure the
-  GPU (`ui_serve_leak`; `ui_monkey_many` once it is green again) under Xvfb + Mesa; and `sf_fuzz_parsers` (tests/fuzz/fuzz_parsers.cpp) built
+  GPU (`ui_serve_leak`; `ui_monkey_many_*` once they are green again) under Xvfb + Mesa; and `sf_fuzz_parsers` (tests/fuzz/fuzz_parsers.cpp) built
   with ASan + UBSan + `_GLIBCXX_ASSERTIONS`: every file reader (project, PNG, EXR, glTF/GLB, OBJ, PLY, STL, FBX, USD,
   stored ZIP) under damaged copies of a good file for up to 15 minutes, a new seed each day. A failure uploads the input
   that stopped it (artifact `fuzz-failure`); `sf_fuzz_parsers --replay FILE --only NAME` runs it again.

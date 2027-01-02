@@ -2262,7 +2262,7 @@ TEST(tube_subtract_refuses_an_open_part_without_remeshing_it) {
 // ~5M triangles: the copy the preview makes at stroke start, one preview run (tubeCarveMesh), and the release (tubeSubtract:
 // the carve + the undo record), with the process's peak resident memory after each size.
 TEST(nightly_tube_subtract_bench) {
-    if (!std::getenv("SF_TUBE_SUBTRACT_BENCH")) return;
+    if (!std::getenv("SF_TUBE_SUBTRACT_BENCH")) SF_SKIP("set SF_TUBE_SUBTRACT_BENCH=1");
     const auto ms = [](std::chrono::steady_clock::time_point t0) {
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     };
@@ -2741,7 +2741,7 @@ TEST(tube_repeat_ends_its_link_when_sculpted_and_survives_deleting_the_curve) {
 // a Repeat Part of ~200 copies (stand on surface, follow thickness) following it, and prints the slowest and the median
 // refresh (the frame cost of keeping the copies live; the pen only moves the point).
 TEST(nightly_tube_repeat_drag_bench) {
-    if (!std::getenv("SF_TUBE_REPEAT_BENCH")) return;
+    if (!std::getenv("SF_TUBE_REPEAT_BENCH")) SF_SKIP("set SF_TUBE_REPEAT_BENCH=1");
     const auto ms = [](std::chrono::steady_clock::time_point t0) {
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     };
