@@ -1,0 +1,77 @@
+# cold (the number of points that counts as heavy is read once per process)
+# A button in a panel pressed while strokes still wait for the mesh: the window goes on, the press is said at once, and it acts after those strokes, each press once
+# and in order. (28M, twenty quick strokes, Invert in Tool > Masking, 01-01: one frame of 3.3 s. Keys and menus waited already.)
+# SF_PICTURE_LAY_DELAY_MS holds each stroke 2 s: a press that lays them on the spot is a frame of that and more. The 100 ms of the real model are measured there.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=5
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+wait_idle 30
+wait 0.3
+expect_value picture_strokes == 1
+brush_size 90
+click "Standard##brush.standard"
+wait 0.3
+click "Masking"
+wait 0.3
+run mask_rect x0=-0.1 y0=0.55 x1=0.1 y1=0.75
+wait_idle 30
+remember masked some
+expect_value masked > 0
+
+# Nothing waits: it acts at once, as ever.
+click "Invert##mask"
+wait 0.2
+expect_value commands_waiting == 0
+remember masked others
+expect_value masked > $some
+run undo
+wait 0.3
+expect_value masked == $some
+remember undo_steps before
+
+env SF_PICTURE_LAY_DELAY_MS 2000
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+view_drag 0.44 0.58 0.42 0.49 0.2
+expect_value strokes_waiting > 0
+remember longest_frame_ms drop
+click "Invert##mask"
+expect_value longest_frame_ms < 1500
+expect_value commands_waiting == 1
+expect_status "mask_invert queued"
+expect_value masked == $some
+shot 01_press_taken
+click "Invert##mask"
+click "Invert##mask"
+expect_value commands_waiting == 3
+env SF_PICTURE_LAY_DELAY_MS 0
+wait_value commands_waiting == 0 60
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value masked == $others
+expect_value undo_steps == $before+6
+run undo
+run undo
+run undo
+wait 0.3
+expect_value masked == $some
+expect_value undo_steps == $before+3
+
+# Esc drops what waits, as with a key.
+env SF_PICTURE_LAY_DELAY_MS 2000
+view_drag 0.39 0.56 0.43 0.53 0.2
+view_drag 0.41 0.50 0.46 0.55 0.2
+click "Invert##mask"
+expect_value commands_waiting == 1
+key escape
+expect_value commands_waiting == 0
+env SF_PICTURE_LAY_DELAY_MS 0
+wait_value strokes_waiting == 0 60
+wait_idle 60
+wait 0.3
+expect_value masked == $some
