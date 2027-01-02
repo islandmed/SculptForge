@@ -42,7 +42,9 @@ can place, turn and size a part without switching modes:
   arrow (and the line) moves along that axis; the ball stretches along it. An axis that points straight at you
   (one in every Front, Side and Top view) has no direction on screen, so its line, ball and arrow stand on a
   diagonal of their own, away from the other axes: drag along it to move or stretch along the view direction.
-- The **squares** between the axes move in their plane, and the **ring in the centre** moves freely, as in Move.
+- The **squares** between the axes move in their plane, and the **ring in the centre** moves freely, as in Move. The
+  four small **triangles** on the diagonals, inside the rings, also move freely in the view plane: the arrows move
+  along their axes, the triangles move in space.
 - The **rings** turn about each axis and the **white ring** around them turns in the view, as in Rotate. A ring
   seen edge-on (the red ring in the Front view) is a faint line, so the axis lines lying along it stay clear; it has
   a **dot** at each end of that line, between the arrow heads and the white ring: drag a dot along its line (up or down
@@ -54,11 +56,12 @@ can place, turn and size a part without switching modes:
 
 ![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the thin white scale ring outermost](images/gizmo-all.jpg)
 
-**Arrows outside** (in the Gizmo panel while All is on; off by default) moves the arrow heads out beyond the rings, at
-the end of each axis, with the edge-on rings' dots just past them. What you grab follows what is drawn.
+**Arrows outside** (in the Gizmo panel while All is on; off by default) moves the arrow heads out beyond the rings and
+past the thin white outer ring too, at the end of each axis, with the edge-on rings' dots just past the heads. What you
+grab follows what is drawn.
 
-Where handles cross, the one you see on top is the one you get: the centre first, then the balls and the outer ring,
-then an arrow or a square over a ring. Snapping, the readout, posing with a mask, <kbd>Alt</kbd>+drag for the
+Where handles cross, the one you see on top is the one you get: the centre first, then the balls, an arrow on its line
+(over the outer ring where it crosses it), the triangles, the outer ring, then a square over a ring. Snapping, the readout, posing with a mask, <kbd>Alt</kbd>+drag for the
 pivot and one undo step per drag all work as in the single modes. Scripts switch modes with
 `gizmo_mode mode=all` (or `move`, `scale`, `rotate`, `draw`); like every action, **All** can take another key in
 **Edit > Preferences > Hotkeys**.
