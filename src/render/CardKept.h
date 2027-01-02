@@ -40,6 +40,8 @@ public:
     void refuse(size_t slots) { release(), refused_ = slots; }
     void askAgain() { refused_ = besideRefused_ = 0; } // (the brush was put away: the next time it is in hand the card may have the room)
     static size_t bytesFor(size_t slots) { return (slots / size_t(kWide) + 1 + size_t(kStrip)) * size_t(kWide) * 16; }
+    // ... and with a second drag's places beside them: the strip is there once.
+    static size_t bothBytes(size_t one) { return one ? one + one - size_t(kStrip) * size_t(kWide) * 16 : 0; }
     size_t bytes() const { return places_ ? (size_t(high_) + kStrip) * size_t(kWide) * 16 : 0; } // (without the room beside)
     // Room for the places once more, for a drag that begins before the mesh has the one before it: `keepBeside`, straight after `behind`, copies them as the
     // one before left them, `goBack` has them and its steps' count again (the later drag was dropped). Made while the view rests too, given back alone. True: there is more to do.

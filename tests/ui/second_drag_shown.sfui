@@ -331,7 +331,12 @@ expect_value mesh_state_hash == $none
 click "KelvinGrab##brush.kelvingrab"
 brush_size 90
 env SF_CARD_FREE_MB 4000
-env SF_CARD_ALL_MB 250
+# (One set is 17 MB here and both are 18: what the steps are worked out in, 16 MB, is there once. A tenth of the card holds both, then one alone.)
+env SF_CARD_ALL_MB 180
+wait_value card_beside_mb > 0 30
+wait_value card_room_wanted == 0 30
+env SF_CARD_ALL_MB 175
+wait_value card_beside_mb == 0 30
 wait 1.5
 wait_value card_room_wanted == 0 30
 expect_value card_room_mb > 0

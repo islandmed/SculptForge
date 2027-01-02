@@ -315,6 +315,8 @@ TEST(hw_tier_memory_guard) {
     CHECK(TierMemoryGuard::tight(20000, total, 255) && !TierMemoryGuard::tight(20000, total, 256) && !TierMemoryGuard::tight(0, total, 0));
     // At most a tenth of the card (414 MB: what a long drag keeps on a mesh of 28 million triangles); a card that doesn't say has none.
     CHECK(!TierMemoryGuard::overATenth(414, 12288) && !TierMemoryGuard::overATenth(414, 4140) && TierMemoryGuard::overATenth(414, 4139) && TierMemoryGuard::overATenth(1, 0));
+    // (Both sets of places at that size, 812 MB: a card of 8 GB has the room.)
+    CHECK(!TierMemoryGuard::overATenth(812, 8192) && TierMemoryGuard::overATenth(828, 8192));
     // Unknown memory: nothing.
     TierMemoryGuard none;
     CHECK(none.update(100.0, 0, 0, 0, 3) == 0);
