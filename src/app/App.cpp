@@ -825,6 +825,7 @@ int App::runUiTest(int w, int h, int fps) {
             finalFrame = true; // one more frame, for a failure screenshot
         }
         trackModOrder(); // (the script's held keys of the last frame: Maya's Alt, then Ctrl, #134)
+        replayPenLanding();
         demo_->update(dt);
         processPendingFiles();
         animateLayers(dt);
@@ -1106,6 +1107,7 @@ int App::runRecording() {
         while (SDL_PollEvent(&e)) {
         } // the demo provides all input
         trackModOrder(); // (the script's held keys of the last frame: Maya's Alt, then Ctrl, #134)
+        replayPenLanding();
         demo_->update(dt);
         processPendingFiles();
         animateLayers(dt);
@@ -1489,6 +1491,7 @@ int App::run() {
             }
         };
         SDL_Event e;
+        if (!heldLanding_.empty()) draw = true; // (a pen's landing waits for the next frame: Tablet.cpp)
         if (!continuous && !draw) {
             int timeout = io.WantTextInput ? kCaretTickMs : kIdleTickMs;
             if (redrawAt_ > 0.0) timeout = std::clamp(int((redrawAt_ - t0) * 1000.0) + 1, 0, timeout);
@@ -1504,6 +1507,7 @@ int App::run() {
         }
         phases = 0;
         mark();
+        replayPenLanding(); // (before this frame's events, which came after it)
         while (SDL_PollEvent(&e)) onEvent(e);
         if (lifecycleRun()) draw = true; // back in front (Android: AppLifecycle.cpp)
 #ifdef SF_IOS
@@ -2387,6 +2391,7 @@ void App::handleEvent(const SDL_Event& event) {
     fitViewToWindow(); // (the keyboard, a return from the app switcher, a turn: SDL may leave its view at a swapped size)
 #endif
     if (dropPenMouseEvent(event)) return; // the pen's mouse events are made here, not by SDL (#95, Tablet.cpp)
+    if (holdPenLanding(event)) return;    // a landing in the frame of a tap on a panel waits for that tap (Tablet.cpp)
     // A pen motion's mouse motion waits for the pressure that follows it (flushPenMotion, Tablet.cpp).
     if (penMotionHeld_ && !(event.type == SDL_EVENT_PEN_AXIS && event.paxis.which == heldPenMotion_.pmotion.which))
         flushPenMotion();
@@ -2477,7 +2482,7 @@ void App::dispatchEvent(const SDL_Event& event) {
     if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && !e.key.repeat && !ui::TextFieldFocused() &&
         closeTopPopupOnEscape())
         return; // Esc closes the top context menu or combo list and nothing else sees it (#210; the Library's Esc would close it)
-    if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which == SDL_PEN_MOUSEID) ui::PenLandedAt(ImVec2(e.button.x, e.button.y));
+    if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.which == SDL_PEN_MOUSEID) ui::PenLandedAt(ImVec2(e.button.x, e.button.y)), penPressOnPanel_ = true;
     pressSpent_ = closePopupsOnPressOutside(e); // a press outside open menus and popups acts, not only closes them (Shell.cpp)
     if (e.type == SDL_EVENT_MOUSE_MOTION) ui::NotePointerPen(e.motion.which == SDL_PEN_MOUSEID);
     else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) ui::NotePointerPen(e.button.which == SDL_PEN_MOUSEID);
@@ -2610,6 +2615,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         if (!io.WantCaptureMouse && canvasRect().contains(e.button.x, e.button.y) &&
             !ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y)) && !PickerUi::sliderFollowing(*this) && !PickerUi::sliderGrabsPress() && !pressSpent_) {
             mouseClicks_ = e.button.clicks;
+            penPressOnPanel_ = false;
             pointerEventNs_ = e.button.timestamp; // (the pen predictor's first sample)
             onMouseDown(e.button.x, e.button.y, e.button.button);
             pointerEventNs_ = 0;

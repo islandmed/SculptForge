@@ -163,6 +163,8 @@ const char* FloatingWindowAt(ImVec2 p);
 // one frame: ImGui still says the pointer is over that panel, and the press would be the panel's. Called with the press, before
 // anything asks: where no window is under the pen, none is hovered. An open pop-up goes on wanting the mouse (its own rules).
 void PenLandedAt(ImVec2 p);
+// Presses or lifts of the left button the interface has not worked through yet (several came in one slow frame).
+bool LeftButtonWaiting();
 // The window being drawn (call right after its Begin) goes just above the shell's frames and strips and under every floating
 // window (a card, a panel, the User Guide): a strip over the canvas (the Timeline) must never cover a window's header, whichever
 // of them was made, shown or clicked last (ImGui puts a new or clicked window on top of the list).

@@ -96,6 +96,36 @@ void App::flushPenMotion() {
     penNoise_ = noise;
 }
 
+// A tap on a panel's button and the next stroke can arrive in one frame (a heavy model): the button only acts when the interface
+// draws, so the stroke would still be the old brush's. The landing then waits for that frame, and every input after it waits behind
+// it. They go on as they came: in order, each with its own time, place and pressure.
+bool App::holdPenLanding(const SDL_Event& e) {
+    const bool input = (e.type >= SDL_EVENT_KEY_DOWN && e.type <= SDL_EVENT_MOUSE_WHEEL && e.type != SDL_EVENT_TEXT_EDITING &&
+                        e.type != SDL_EVENT_TEXT_INPUT && e.type != SDL_EVENT_TEXT_EDITING_CANDIDATES) || // (text: SDL's own memory)
+                       (e.type >= SDL_EVENT_PEN_PROXIMITY_IN && e.type <= SDL_EVENT_PEN_AXIS) ||
+                       (e.type >= SDL_EVENT_FINGER_DOWN && e.type <= SDL_EVENT_FINGER_CANCELED);
+    if (heldLanding_.empty()) {
+        if (e.type != SDL_EVENT_PEN_DOWN || !penPressOnPanel_ || !ui::LeftButtonWaiting()) return false;
+        flushPenMotion(); // (it came before)
+    } else if (!input) {
+        // Focus lost, the app put in the background: nothing held may be left over behind it.
+        if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST || e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_BACKGROUND)
+            replayPenLanding(true);
+        return false;
+    }
+    heldLanding_.push_back(e);
+    redrawIn(0.0);
+    return true;
+}
+
+void App::replayPenLanding(bool now) {
+    if (heldLanding_.empty() || (!now && ui::LeftButtonWaiting())) return;
+    std::vector<SDL_Event> held;
+    held.swap(heldLanding_);
+    if (now) penPressOnPanel_ = false; // (so none of them waits again)
+    for (const SDL_Event& e : held) handleEvent(e); // (a tap and a landing among them: the rest waits again, still in order)
+}
+
 // before: called ahead of the pen event (a pen leaving, or coming back without having left: let go first);
 // otherwise after it, as SDL orders them (the pen's touch, then the mouse's button).
 void App::penMouseEvents(const SDL_Event& e, bool before) {

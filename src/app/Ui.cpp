@@ -221,6 +221,14 @@ const char* FloatingWindowAt(ImVec2 p) {
     return nullptr;
 }
 
+bool LeftButtonWaiting() {
+    const ImGuiContext* g = ImGui::GetCurrentContext();
+    if (!g) return false;
+    for (const ImGuiInputEvent& e : g->InputEventsQueue)
+        if (e.Type == ImGuiInputEventType_MouseButton && e.MouseButton.Button == ImGuiMouseButton_Left) return true;
+    return false;
+}
+
 void PenLandedAt(ImVec2 p) {
     ImGuiContext* g = ImGui::GetCurrentContext();
     if (!g || !g->HoveredWindow) return;

@@ -5450,6 +5450,12 @@ private:
     void flushPenMotion();
     SDL_Event heldPenMotion_{};
     bool penMotionHeld_ = false, heldPenNoise_ = false;
+    // A landing in the frame of a tap on a panel waits until the panel has answered (the brush just tapped), and what follows it
+    // waits behind it, in order (Tablet.cpp).
+    bool holdPenLanding(const SDL_Event& e);
+    void replayPenLanding(bool now = false); // once a frame, before its events; now: whatever the interface still has to do
+    std::vector<SDL_Event> heldLanding_;
+    bool penPressOnPanel_ = false; // the pen's last press was an interface's, not the model's
     bool strayMouseMotion(const SDL_Event& e) const;  // a driver's mouse events beside the pen's (Tablet.cpp)
     int touchIdleFrames_ = 0;                         // frames since a finger last pressed (keepImGuiOnPen clears its hover after 3)
     bool touchParked() const { return touchIdleFrames_ >= 3; } // the finger has lifted and the pointer left: no hover, so no brush ring either
