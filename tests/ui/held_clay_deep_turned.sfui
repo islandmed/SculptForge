@@ -61,7 +61,8 @@ click "Inflate##brush.inflate"
 brush_size 24
 wait 0.2
 # (its end is held until the Clay is drawn, however quick the runner)
-env SF_MOVE_LAY_MS 8000
+env SF_HELD_VIEW 1
+env SF_MOVE_LAY_MS held
 view_drag 0.32 0.44 0.46 0.50 0.1
 expect_value stroke_draining == 1
 click "Clay##brush.clay"
@@ -72,10 +73,11 @@ drag_path 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 0.45 0.51 0.36 0.50 
 expect_value stroke_draining == 1
 # (turned and the brush smaller before it is laid: its own view is drawn once more for it)
 expect_value held_views_drawn == 0
-env SF_HELD_VIEW 1
-env SF_MOVE_LAY_MS 0
 camera 25 0
 brush_size 60
+expect_value stroke_draining == 1
+# (an env line waits for the stroke before it: none between the press and the turn)
+env SF_MOVE_LAY_MS 0
 wait_value stroke_draining == 0 30
 wait_value strokes_waiting == 0 30
 wait_idle 30
