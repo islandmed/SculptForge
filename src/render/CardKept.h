@@ -89,7 +89,7 @@ private:
 class CardPick {
 public:
     enum class Said { Failed, Nothing, Place };
-    bool rest(); // made while the view rests, in two calls. True: there is more to do
+    bool rest(const CardKeptPoints& points, int cardUnit); // made while the view rests, in two calls, the second with a first draw. True: there is more to do
     bool wanted() const { return !ready_ && !failed_; }
     bool ready() const { return ready_; }
     void release();
@@ -100,6 +100,7 @@ public:
     Said at(const CardKeptPoints& points, const glm::mat4& view, const glm::mat4& proj, int cardUnit, bool fronts, const std::function<void(bool reached)>& draw, glm::vec3& place);
 
 private:
+    void firstDraw(const CardKeptPoints& points, int cardUnit);
     GLuint program_ = 0, fbo_ = 0, color_ = 0, depth_ = 0;
     bool ready_ = false, failed_ = false;
 };

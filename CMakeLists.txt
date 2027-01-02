@@ -2044,6 +2044,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME ci_t0_notes COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_notes.py --self-test)
     add_test(NAME test_impact COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/impacted.py --self-test)
     add_test(NAME test_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/run.py --self-test)
+    # Its part that mostly waits (4 s at a time), apart so that each stays under the 20 s budget; the same script, so picked with it.
+    add_test(NAME test_run_waits COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/run.py --self-test-waits)
     # Areas (tests/areas.map, docs/testing-flow.md): the picker's self-test, and every test in exactly one area.
     add_test(NAME test_affected COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/affected.py --self-test)
     add_test(NAME test_areas COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/check_areas.py
@@ -2198,6 +2200,8 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                        --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/texture_16k_frames_${size})
       set_tests_properties(texture_16k_frames_${size} PROPERTIES LABELS "ui;bench;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
     endforeach()
+    # Skipped, not failed, only where the app itself refuses 16K for the card memory it reads (WSL: 2 GB); any other refusal stays red.
+    set_tests_properties(texture_16k_frames_16k PROPERTIES SKIP_REGULAR_EXPRESSION "16K textures need about [0-9.]+ GB of video memory .this computer.s budget is")
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/parts_eye_multi(_2x|_scaled)?\\.sfui$") # (dragged by pixels: only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/engine_(after_crash|crash_start)\\.sfui$") # (any model counts as heavy there, below)
@@ -2408,18 +2412,19 @@ if(SCULPTFORGE_BUILD_TESTS)
     # (the same with the picture moved by the processor, as where the card can't)
     sculptforge_ui_test(engine_parts_processor engine_parts)
     set_tests_properties(ui_engine_parts_processor PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_PICTURE_CARD=0;SF_PICTURE_BY_PROCESSOR=1;SF_STROKE_BACKLOG=0")
-    set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead ui_undo_redo_moving ui_picture_two_sizes ui_ahead_marked ui_ahead_held PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
+    set_tests_properties(ui_move_and_picture ui_picture_and_move ui_undo_waiting_strokes ui_undo_waiting_strokes_order ui_undo_waiting_strokes_place ui_picture_strokes_ahead ui_undo_redo_moving ui_undo_with_layer ui_undo_with_layer_moved ui_undo_with_layer_packed ui_undo_with_layer_over ui_undo_with_layer_short ui_undo_with_layer_read ui_picture_two_sizes ui_ahead_marked ui_ahead_held PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1")
     set_tests_properties(ui_picture_budget ui_picture_budget_lift PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_close_trailing_stroke ui_ring_at_lift PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     sculptforge_ui_test(press_beside_waiting_1440 press_beside_waiting --size 1440x900)
     sculptforge_ui_test(press_beside_waiting_2880 press_beside_waiting --size 2880x1800)
     set_tests_properties(ui_picture_lift_ways ui_press_beside_waiting ui_press_beside_waiting_1440 ui_press_beside_waiting_2880 ui_dabs_before_panels ui_strokes_between ui_strokes_between_file ui_picture_lift_resize ui_picture_lift_spacemouse PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
-    set_tests_properties(ui_picture_lift_turned ui_turn_while_catching_up ui_turn_catching_up_edits PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_lift_turned ui_turn_while_catching_up ui_turn_and_back_catching_up ui_turn_catching_up_edits ui_turn_catching_up_tools PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_camera_never_waits ui_camera_behind_a_press ui_cut_shows_at_once ui_cut_round_shows_at_once ui_cut_waits_in_order ui_press_modes_wait ui_boxes_show_at_once ui_boxes_wait_in_order PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST=1;SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_boxes_leave_the_view PROPERTIES ENVIRONMENT "SF_BACKGROUND_DABS=1;SF_DAB_DELAY_MS=60;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_picture_turned_no_wait PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1;SF_PICTURE_SYMMETRY=1;SF_PICTURE_POINTS=60000")
     set_tests_properties(ui_picture_lift_turned_laying PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
     set_tests_properties(ui_undo_trailing_stroke ui_held_press_frame PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
+    set_tests_properties(ui_picture_press_one_place PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1;SF_PICTURE_LAY_DELAY_MS=2000")
     sculptforge_ui_test(picture_stroke_lift_1440 picture_stroke_lift --size 1440x900)
     sculptforge_ui_test(picture_stroke_lift_2880 picture_stroke_lift --size 2880x1800)
     set_tests_properties(ui_picture_stroke_lift ui_picture_stroke_lift_1440 ui_picture_stroke_lift_2880 PROPERTIES ENVIRONMENT "SF_SCREEN_FIRST_VERTICES=1000;SF_PICTURE_SOFTWARE=1;SF_STROKE_BACKLOG=0;SF_STROKE_LOG=1")
@@ -3945,18 +3950,28 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                             $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                             ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-take changes)
       set_tests_properties(ui_picture_stroke_ahead_changes PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      # What a stroke's start leaves on the card is made before the press too: the same to the bit, never an old one, and a press without it works.
+      foreach(part card card_changes card_old)
+        add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
+                                                        $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
+                                                        ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})
+        set_tests_properties(ui_picture_stroke_${part} PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
+      endforeach()
       # (its control, the same take once more: a test of its own, since the two together took 176 s of the 150 on a slow Windows runner)
       add_test(NAME ui_picture_stroke_ahead_changes_seen COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                                  ${CMAKE_CURRENT_BINARY_DIR}/ahead-changes-seen-take blind)
       set_tests_properties(ui_picture_stroke_ahead_changes_seen PROPERTIES LABELS ui TIMEOUT 600 RUN_SERIAL TRUE)
       # Presses on a turned view, and where a waiting stroke has carved the outline in, also with an undo between.
-      foreach(part turned turned_more outline outline_behind outline_seen undone undone_mirror second_try second_try_lift second_try_seen)
+      foreach(part turned turned_more outline outline_behind outline_seen undone undone_mirror second_try_places second_try second_try_lift second_try_seen)
         add_test(NAME ui_picture_stroke_${part} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_quick_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes
                                                         ${CMAKE_CURRENT_BINARY_DIR}/${part}-take ${part})
         set_tests_properties(ui_picture_stroke_${part} PROPERTIES LABELS ui TIMEOUT 1200 RUN_SERIAL TRUE)
       endforeach()
+      # (the three second_try takes press at the same places: measured once, by a test ctest runs before whichever of them it picks)
+      set_tests_properties(ui_picture_stroke_second_try_places PROPERTIES FIXTURES_SETUP second_try_places)
+      set_tests_properties(ui_picture_stroke_second_try ui_picture_stroke_second_try_lift ui_picture_stroke_second_try_seen PROPERTIES FIXTURES_REQUIRED second_try_places)
       # ... in every material: what the pen left on the picture against the mesh's own frame of the same stroke.
       add_test(NAME ui_picture_stroke_materials COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/takes/check_materials_take.py
                                                         $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/materials-take)

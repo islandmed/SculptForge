@@ -1,0 +1,61 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# Undo of a stroke on a sculpt layer while it moves the mesh: gone at once, the mesh as it was to the bit, the layer's offsets too (seen at another weight).
+# (One of five, the same setting-up in each: undo_with_layer, _moved, _packed, _over, _short. In one script it came near the time a test may take.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+key f
+wait_idle 30
+expect_value picture_strokes == 1
+click "Standard##brush.standard"
+brush_size 120
+hover_window 0.431 0.515 0.4
+wait 0.3
+run layer_add name=One
+run layer_add name=Two
+run layer_set_weight index=1 weight=0.5
+wait_idle 60
+expect_value undo_steps == 2
+# an older stroke on the layer, then the model at another weight and back
+drag_frames 0.44 0.56 0.56 0.40 4 older
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 3
+run layer_set_weight index=1 weight=1
+wait_idle 60
+remember mesh_state_hash whole
+run layer_set_weight index=1 weight=0.5
+wait_idle 60
+remember mesh_state_hash half
+# undone: moving
+env SF_PICTURE_HOLD moving
+drag_frames 0.42 0.42 0.58 0.52 4 held1
+wait_value picture_stage_held == 5 60
+expect_value picture_strokes_waiting == 1
+expect_value picture_places_kept > 0
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 1
+expect_value picture_places_kept == 0
+expect_value undo_steps == 3
+expect_value mesh_state_hash == $half
+run layer_set_weight index=1 weight=1
+wait_idle 60
+expect_value mesh_state_hash == $whole
+run layer_set_weight index=1 weight=0.5
+wait_idle 60
+expect_value mesh_state_hash == $half

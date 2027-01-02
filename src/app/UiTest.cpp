@@ -508,6 +508,7 @@
 //   crashed                  as a start after a crash: the scene is autosaved, a new sphere replaces it and the card is offered
 //   app_background / app_tick / app_finish   the app's own way to the background, autosave tick and quit (UI tests skip them)
 //   app_ask_quit             as the window's close button: asks about unsaved work, then would close (value quitting; the test runs on)
+//   picture_dab_hold         the next stroke on the picture keeps its last dab waiting until the press after it comes
 //   dab_hang N|off           the N-th dab from now on the stroke thread hangs; off: it goes on, and none hangs
 //   save_then quit|COMMAND   as Save in that question, at once, and what was to follow it
 //   end_stroke_as_panel      as a panel that ends the stroke itself before its work
@@ -610,6 +611,7 @@
 #include "core/Multires.h"
 #include "core/MicroTiles.h"
 #include "core/PerfTrace.h"
+#include "core/PictureMemory.h"
 #include "core/ExtractMirror.h"
 #include "core/PrimitiveKit.h"
 #include "core/Primitives.h"
@@ -1225,6 +1227,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_dabs_astray") return double(app_.pictureDabsAstray_); // dabs on the picture that saw the stroke thread's own view and brush
     if (name == "picture_taken_away") return double(app_.pictureTakenAway_.load()); // ... whose picture was dropped while the thread read it
     if (name == "picture_stroke_kept") return app_.pictureStrokeKept() ? 1.0 : 0.0; // the stroke thread keeps one in memory
+    if (name == "picture_places_kept") return double(PictureMemory::shared().of(PictureMemory::Kind::Places)); // bytes: where a stroke on a layer found its points, until it is with the renderer
     if (name == "picture_backs") return double(app_.pictureBacks_);            // strokes taken back while they moved the mesh
     if (name == "picture_backs_whole") return double(app_.pictureBacksWhole_); // ... that left it as it was to the bit
     if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start
@@ -1233,6 +1236,11 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_ahead_asked") return double(app_.renderer_.pictureAheadAsked()); // frames asked for to take a picture at rest, since the start: they end
     if (name == "picture_ahead_taken") return double(app_.renderer_.pictureAheadTaken());
     if (name == "picture_near_frames") return double(app_.pictureNearFrames_); // frames in which its memory is being taken as the pen comes near; 0: all there, or none asked for
+    if (name == "picture_card_begun") { // 1: the picture taken at rest that a press would find now is wholly begun on the card
+        int w = 0, h = 0;
+        const size_t number = app_.renderer_.pictureAheadReady(w, h);
+        return number && app_.pictureSpare_ && app_.pictureSpare_->ahead == number && app_.pictureCardBegun_ == number && app_.renderer_.pictureBegunPieces() == PictureSurface::kPieces ? 1.0 : 0.0;
+    }
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
     if (name == "picture_mesh_shot") return app_.screenFirstShots_ >= 100 ? 1.0 : 0.0; // (SF_PICTURE_SHOTS: the last stroke's shot of the mesh is written)
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
@@ -4252,7 +4260,7 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
 // a table + switch has no depth, and a new step is a name here, an enumerator and a case.)
 enum class StepVerb { None,
     SafeArea, AndroidBack, TouchDragAt, TouchTap, TouchHold,
-    Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, PictureDabMs, AxisClick,
+    Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, PictureDabMs, PictureDabHold, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, PopupLogFile, ExpectPopupLog, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
@@ -4286,6 +4294,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"view_drag", StepVerb::ViewDrag},
         {"drag_frames", StepVerb::DragFrames},
         {"picture_dab_ms", StepVerb::PictureDabMs},
+        {"picture_dab_hold", StepVerb::PictureDabHold},
         {"axis_click", StepVerb::AxisClick},
         {"axis_drag", StepVerb::AxisDrag}, {"axis_hover", StepVerb::AxisDrag},
         {"view_figure_click", StepVerb::ViewFigureClick},
@@ -4857,6 +4866,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!(w.size() > 7 && w[7] == "hold")) // (hold: the release verb lets go)
             run([this] { mouseButton(false, SDL_BUTTON_LEFT); SDL_SetModState(held_); });
         wait(0.1f);
+        break;
+    }
+    case StepVerb::PictureDabHold: {
+        run([this] { app_.testPictureDabHold_ = true; });
         break;
     }
     case StepVerb::PictureDabMs: {
@@ -8961,7 +8974,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
             // (lets a held stroke go, or a stage of its laying; no other variable: a take can't lift what it is refused)
             const bool layGo = tests && verb == "env" && words.size() == 3 && (words[1] == "SF_MOVE_LAY_MS" || words[1] == "SF_PICTURE_HOLD" || words[1] == "SF_MESH_READ");
-            if (!checks && !layGo && !(tests && verb == "action") && !allowed.count(verb)) { // (a test's take may set the app up by its own commands)
+            if (!checks && !layGo && !(tests && (verb == "action" || verb == "picture_dab_hold")) && !allowed.count(verb)) { // (a test's take may set the app up by its own commands)
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";
                 return false;

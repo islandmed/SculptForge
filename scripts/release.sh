@@ -665,6 +665,24 @@ build_guide() {
     else python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null
     fi
 }
+# errata_beta_ok: a file named in docs/guide/ERRATA.txt is on the public site with the worktree's whole text, and a beta keeps the list (only a
+# stable bump empties it). So a beta stops here, before its bump writes anything, when such a file would change: by this branch, or by
+# the note fragments the bump folds in. Both lists count, this checkout's and main's. Not with --on-branch: that beta never reaches main.
+errata_beta_ok() {
+    [ -n "$PRE" ] && [ -z "$ONBRANCH" ] || return 0
+    local live p notes bad=
+    live=$({ cat docs/guide/ERRATA.txt 2>/dev/null || true; git show origin/main:docs/guide/ERRATA.txt 2>/dev/null || true; } |
+        sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//; /^$/d' | sort -u)
+    [ -n "$live" ] || return 0
+    notes=$(python3 tools/release/assemble_notes.py "$BASE" 2>&1) || die "$notes" "fix that fragment in changes/, commit, push main"
+    while IFS= read -r p; do
+        p=docs/guide/$p
+        if ! git diff --quiet origin/main HEAD -- "$p"; then bad="$bad $p (its text here isn't main's)"
+        elif grep -qxF "$p: would change" <<<"$notes"; then bad="$bad $p (the notes in changes/ go into it)"; fi
+    done <<<"$live"
+    [ -z "$bad" ] || die "docs/guide/ERRATA.txt puts these files on the public site at once, so this beta's text would go live with them:$bad" \
+        "release the stable version first (it empties the list), or take the file's line out of docs/guide/ERRATA.txt on main: its page then shows the last stable release's text again, without the correction"
+}
 # The guide's own check (links, images, characters, the What's New tagline), run before the bump touches anything: CI's
 # guide_site test runs it an hour into a stage (0.14.0: a colon in the tagline). --out keeps it from rewriting website/guide.
 guide_ok() {
@@ -904,6 +922,7 @@ step_bump() {
         on_main
     fi
     preflight bump
+    errata_beta_ok
     local out
     # A beta's #testers checklist comes from the fragments, so it is written before they go (step status names it).
     # Outside the checkout: the bump runs in the batch checkout, the promote (status) in the main checkout.

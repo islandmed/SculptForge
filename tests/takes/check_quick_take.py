@@ -7,10 +7,12 @@
 # ui_picture_stroke_undone, ui_picture_stroke_undone_mirror ("undone", "undone_mirror"): the stroke in that strip taken back at once, and another one there.
 # ui_picture_stroke_second_try, ui_picture_stroke_second_try_lift, ui_picture_stroke_second_try_seen ("second_try", "second_try_lift", "second_try_seen"): a press in
 # that strip with six strokes waiting, while the stroke before it still catches up, after its lift, and where that stroke has already brought the ground there into the picture.
+# ui_picture_stroke_second_try_places ("second_try_places"): where those three press, measured once for them; a part run by hand without it measures itself.
 # ui_picture_stroke_ahead ("ahead"): the takes of a picture taken while the pen rests, before the press; ui_picture_stroke_ahead_changes ("changes"): it is thrown away
 # as soon as anything it shows has changed; ui_picture_stroke_ahead_changes_seen ("blind"): the control of that, which must see an old one.
-#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_behind | outline_seen | undone | undone_mirror | second_try | second_try_lift | second_try_seen | ahead | changes | blind]
-import glob, os, shutil, struct, subprocess, sys, time, zlib
+# ui_picture_stroke_card, _card_changes, _card_old: the same for what a stroke's start leaves on the card, begun before the press.
+#   check_quick_take.py APP TAKES_DIR OUT_DIR [quick_parts | turned | turned_more | outline | outline_behind | outline_seen | undone | undone_mirror | second_try_places | second_try | second_try_lift | second_try_seen | ahead | changes | blind | card | card_changes | card_old]
+import glob, json, os, re, shutil, struct, subprocess, sys, time, zlib
 from concurrent.futures import ThreadPoolExecutor
 
 app, takes, root = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -18,6 +20,7 @@ part = sys.argv[4] if len(sys.argv) > 4 else "quick"
 shutil.rmtree(root, ignore_errors=True)
 os.makedirs(root)  # (some parts write their script here before the first play)
 fails = []
+PLACES = os.path.join(os.path.dirname(os.path.abspath(root)), "second-try-places.json")
 
 
 def play(name, take, size="1280x720", **more):
@@ -405,6 +408,8 @@ def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
     global BALL
     BALL = 9
     lines, begin, done, export, _ = scene(True)
+    if os.path.exists(PLACES):  # (ui_picture_stroke_second_try_places measured them for all three: each play of its own was a third of a test)
+        strip.update(json.load(open(PLACES)))
     places = measured(begin, done)
     word = lambda play_line, s: "drag_path " + " ".join(play_line.split()[1:5]) + f" view S={s}"
     first = [f"drag_path 0.47 {0.44 + 0.02 * i:.2f} 0.50 {0.45 + 0.02 * i:.2f} view S=0.1" for i in range(before)]
@@ -416,7 +421,7 @@ def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
         for i in range(legs):
             carve = (carve if i else []) + [f"drag_path {ends[i % 2]} {ends[(i + 1) % 2]} view S=0.2 keep", "wait 0.1"]
         carve += ["release"]
-    carve = ["hold alt"] + carve + ["hold none"]
+    carve = (["picture_dab_hold"] if catching else []) + ["hold alt"] + carve + ["hold none"]  # (still catching up when the press comes, on any machine)
     press = [word(places["press"][0], 0.3)]
     lines += first + ["wait 0.6"] + carve + ([] if catching else ["wait 0.6"]) + press
     lines += [f"drag_path 0.47 {0.55 + 0.02 * i:.2f} 0.50 {0.56 + 0.02 * i:.2f} view S=0.1" for i in range(more)] + done
@@ -429,9 +434,7 @@ def second_try(name, catching=False, legs=3, held=True, before=5, more=2):
         twin += carve + done + export("carved") + press + done + export("waited")
         open(script[:-5] + "-waited.sfui", "w").write("\n".join(twin) + "\n")
         beside = ThreadPoolExecutor(1).submit(play, name + "-waited", script[:-5] + "-waited", size="1000x640", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0")
-    # (catching: every dab takes its time, so that the carving stroke still has some to place when the press comes, however fast the machine is)
-    slow = {"SF_DAB_DELAY_MS": "40"} if catching else {}
-    log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="4000", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0", **slow)
+    log, out = play(name, script[:-5], size="1000x640", SF_PICTURE_LAY_DELAY_MS="4000", SF_STROKE_LOG="1", SF_STROKE_BACKLOG="0")
     if held:
         judged(name, catching, log)
     else:
@@ -481,8 +484,14 @@ def judged(name, catching, log):
         fails.append(f"{name}: no press was held in the carved strip, or it never placed a dab")
         return
     # The first dab after any press is logged, whosever it is: the carving stroke's own, and once more when a dab of it lands after the press in the strip has come.
-    carve = max(i for i, line in enumerate(lines[:held]) if ": a stroke (" in line)
-    late = sum("first dab placed after" in line for line in lines[carve:held]) > 1
+    carve = max((i for i, line in enumerate(lines[:held]) if ": a stroke (" in line), default=None)
+    if carve is None:
+        fails.append(f"{name}: no stroke began before the press in the strip was held")
+        return
+    landing = [line for line in lines[carve:held] if "first dab placed after" in line]
+    late = len(landing) > 1
+    if catching and late:  # (the held dab, timed from the press that let it go)
+        print(f"{name}: the carving stroke placed a dab {landing[-1].split('placed after ')[1].split(' ms')[0]} ms after the press had come")
     if late != catching:
         fails.append(f"{name}: this play wants the press {'while the stroke before still catches up' if catching else 'when the stroke before has caught up'}")
     # (Counted, not timed: a software card reads the picture slowly. Each stroke takes four seconds to land here, so a press that waits for them lets them all by.)
@@ -543,6 +552,58 @@ def blind():
         fails.append("blind: the check doesn't see a Lit Sphere's contents changed")
 
 
+def begun_first(take, presses):
+    """The take, but its first presses come when the card is begun, however long the machine needs for that (a second is too short where the processor draws)."""
+    text = open(os.path.join(takes, take + ".sfui")).read()
+    text, found = re.subn(r"(?m)^(mouse_move .*\nwait 1\n)", r"\1wait_value picture_card_begun == 1 60\n", text, count=presses)
+    if found != presses:
+        fails.append(f"{take}: {found} presses after a rest found, {presses} wanted")
+    script = os.path.join(root, take + "_begun")
+    open(script + ".sfui", "w").write(text)
+    return script
+
+
+def card():
+    # The card's side of a stroke's start is done ahead too, piece by piece, and is what the press would have made; without a picture taken ahead the press does it all.
+    log, _ = play("card", begun_first("quick_ahead", 3), SF_PICTURE_AHEAD="begun")
+    # (the pen also rests where no press follows, and a view that settles takes the next picture before the last one is through: that one is let go)
+    def numbers(what):
+        return re.findall(r"picture stroke: number (\d+) taken at rest " + what, log)
+    rests, begun, gone = numbers("has its depths begun in"), numbers("is begun on the card, in"), numbers("let go before")
+    lost = [n for n in rests[:-1] if n not in begun and n not in gone]
+    if lost or len(begun) < 3 or len(set(begun)) != len(begun):
+        fails.append(f"card: taken at rest {rests}, begun on the card {begun}, let go {gone}")
+    want("card", log, "begun on the card ahead beside begun now: alike to the bit", 3)
+    want("card", log, "NOT THE SAME", 0)
+    want("card", log, "moved by the card", 3)
+    # A disk that takes 3 s for the mark a crash needs: the card does nothing for a stroke before it is there, and no press waits for it.
+    log, out = play("mark-slow", "quick_ahead", SF_PICTURE_AHEAD="begun", SF_PICTURE_MARK_MS="3000")
+    want("mark-slow", log, "this session's mark is on disk after", 1)
+    want("mark-slow", log, "moved by the card", 3)
+    if "is begun on the card, in" in log.split("this session's mark is on disk after")[0]:
+        fails.append("mark-slow: a stroke begun on the card before the mark was on disk")
+    if os.path.exists(os.path.join(out, "user", "picture-strokes-in-use")):
+        fails.append("mark-slow: the mark is still there after a normal close")
+    log, _ = play("not-near", "quick_ahead", SF_PICTURE_AHEAD="0")
+    want("not-near", log, "is begun on the card, in", 0)
+    want("not-near", log, "moved by the card", 3)
+
+
+def card_changes():
+    balls()
+    log, _ = play("card-changes", begun_first("quick_ahead_changes", 3), SF_PICTURE_AHEAD="begun")
+    want("card-changes", log, "NOT THE SAME", 0)
+    if "begun on the card ahead beside begun now: alike to the bit" not in log:
+        fails.append("card-changes: nothing was begun on the card ahead")
+
+
+def card_old():
+    balls()
+    log, _ = play("card-old", begun_first("quick_ahead_changes", 3), SF_PICTURE_AHEAD="begun-old") # (never thrown away: the same check must see an old one, after the undo)
+    if "beside begun now: NOT THE SAME" not in log:
+        fails.append("card-old: the check doesn't see what was begun on the model before the undo")
+
+
 cross = [(0, 0.44, 0.44, 0.56, 0.50), (25, 0.44, 0.50, 0.56, 0.44)]  # the same two strokes for both turned parts
 if part == "quick":
     quick()
@@ -552,6 +613,8 @@ elif part == "ahead":
     ahead()
 elif part == "changes":
     changes()
+elif part in ("card", "card_changes", "card_old"):
+    {"card": card, "card_changes": card_changes, "card_old": card_old}[part]()
 elif part == "blind":
     blind()
 elif part == "turned":
@@ -563,10 +626,18 @@ elif part == "turned_more":
     turned("turned-parts", [(0, 0.35, 0.60, 0.41, 0.66), (25, 0.35, 0.66, 0.41, 0.60)], still=True, parts=True)
 elif part == "second_try":
     second_try("catching-up", catching=True)
+elif part == "second_try_places":
+    BALL = 9  # (as second_try)
+    if os.path.exists(PLACES):
+        os.remove(PLACES)
+    _, begin, waits, _, _ = scene(True)  # (not `done`: at this level that is the function that ends the run)
+    places = measured(begin, waits)
+    if not fails:
+        json.dump(places, open(PLACES, "w"))
 elif part == "second_try_lift":
     second_try("after-the-lift", legs=3)
 elif part == "second_try_seen":
-    second_try("ground-seen", legs=4, held=False)
+    second_try("ground-seen", legs=4, held=False, more=0)  # (all it checks lies before the press in the strip)
 elif part == "undone":
     taken_back("undone-strip", mirrored=False)
 elif part == "undone_mirror":

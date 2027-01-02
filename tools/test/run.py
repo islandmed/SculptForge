@@ -539,6 +539,13 @@ def timeouts(junit):
     return out
 
 
+def skipped_lines(res, said):
+    """A skipped test is no pass: named after the count, with its own reason (its FAIL line, else its last one)."""
+    names = [n for n, (s, _) in res.items() if s == "skip"]
+    return ([f"== {len(names)} of them skipped, not passed:"] if names else []) + [
+        f"SKIPPED: {n}: {failure_reason(said.get(n, '')) or 'no reason given'}" for n in names]
+
+
 def results(junit):
     if ET is None:
         return {}
@@ -583,10 +590,18 @@ def run_tests(argv=None):
                     help="write the tests that passed only on the rerun, and the red ones, here (JSON; tools/ci/second_tries.py)")
     ap.add_argument("--time-limit", type=float, default=0, help="seconds --remeasure may take (0 = no limit)")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--self-test-waits", action="store_true", help="the part of the self-test that mostly waits (ctest: test_run_waits)")
     ap.add_argument("ctest_args", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
     if a.self_test:
         return self_test()
+    if a.self_test_waits:
+        if ET is None:  # (as in self_test(): without it run_tests() is plain ctest)
+            print("run.py self-test of the waits: no XML parser in this Python (pyexpat): skipped")
+            return 0
+        self_test_two_steps()
+        print("run.py self-test of the waits passed")
+        return 0
     if a.remeasure:
         return run_remeasure(a.remeasure, a.time_limit, a.budget_warnings)
     if a.remeasure_later and os.path.exists(a.remeasure_later):
@@ -632,7 +647,7 @@ def run_tests(argv=None):
     todo = [t["name"] for t in tests if not t["disabled"] and t["name"] not in cached]
     res, inner, gpu_lost, hung, crashed = {}, {}, [], {}, {}
     shutil.rmtree(os.path.join(build, "crashes"), ignore_errors=True)  # (an older run's)
-    rc, said, first, flaky, why, again = 0, {}, {}, [], {}, {}
+    rc, said, first, flaky, why, again, skips = 0, {}, {}, [], {}, {}, []
     with tempfile.TemporaryDirectory() as tmp:
         if todo:
             fresh_work_dirs(build, [t for t in tests if t["name"] in set(todo)])
@@ -643,6 +658,7 @@ def run_tests(argv=None):
                 run_args += ["-R", "^(" + "|".join(re.escape(n) for n in todo) + ")$"]
             rc = ctest(build, run_args, os.path.join(tmp, "a.xml"))
             res = results(os.path.join(tmp, "a.xml"))
+            skips = skipped_lines(res, outputs(os.path.join(tmp, "a.xml")))
             inner = inner_times(os.path.join(tmp, "a.xml"))
             if a.junit and os.path.exists(os.path.join(tmp, "a.xml")):
                 shutil.copy(os.path.join(tmp, "a.xml"), a.junit)
@@ -737,7 +753,7 @@ def run_tests(argv=None):
             f.write("".join(f"case:{n}\t{d:.2f}\tpass\n" for n, d in sorted(inner.items())))
     print(f"\n== {len(res)} run, {len(cached)} cached, {len(real)} failed, {sum(s == 'flaky' for s, _ in res.values())} flaky, "
           f"{len(slow)} over the {a.budget:g} s budget; {time.time() - t0:.0f} s")
-    for line in notes:
+    for line in skips + notes:
         print(line)
     known = load_slow_list(os.path.join(root, a.slow_list) if not os.path.isabs(a.slow_list) else a.slow_list)
     # The list's seconds are the PC's, where the budget is 20 s; a machine with a bigger budget (CI's software
@@ -1163,6 +1179,12 @@ def self_test():
         open(junit, "w").write('<testsuite><testcase name="a" time="1.5" status="run"/>'
                                '<testcase name="b" time="2" status="fail"><failure message="x"/></testcase></testsuite>')
         assert results(junit) == {"a": ("pass", 1.5), "b": ("fail", 2.0)}
+        open(junit, "w").write('<testsuite><testcase name="a" time="1" status="run"/><testcase name="c" time="1" status="notrun"><skipped/>'
+                               '<system-out>start\nFAIL x.sfui:6: needs 6 GB\nend\n</system-out></testcase>'
+                               '<testcase name="e" time="0" status="notrun"><skipped/></testcase></testsuite>')
+        assert skipped_lines(results(junit), outputs(junit)) == [
+            "== 2 of them skipped, not passed:", "SKIPPED: c: x.sfui:6: needs 6 GB", "SKIPPED: e: no reason given"]
+        assert skipped_lines({"a": ("pass", 1.5)}, {}) == []
         # Nightly tests stay out unless the args pick labels: any -L (bench tests labelled nightly too, pose-all).
         assert without_nightly(["-j3"]) == ["-j3", "-LE", "^nightly$"]
         assert without_nightly(["-LE", "ui", "-R", "x"]) == ["-LE", "(ui)|^nightly$", "-R", "x"]
@@ -1181,7 +1203,6 @@ def self_test():
         assert timeouts(junit) == {"sculptforge_tests_1of2": "spin", "ui_y": ""}
         open(os.path.join(d, "slow.txt"), "w").write("# x\nui_bake 40 smaller mesh\nsculptforge_tests: lion 50.5 nightly\n")
         assert load_slow_list(os.path.join(d, "slow.txt")) == {"ui_bake": 40.0, "sculptforge_tests: lion": 50.5}
-    self_test_two_steps()
     self_test_second_tries()
     self_test_cases()
     self_test_crashes()

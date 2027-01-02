@@ -12,6 +12,8 @@
 
 namespace sf {
 
+constexpr int kCardUnit = 18; // the numbers' texture unit (17: GrabWeights::kUnit, 19: its map, GrabWeights::kMapUnit, 20: CardKept::kUnit)
+
 // Goes after `#version`; needs `vec3 decodeNormal(uint)` further down.
 // Fragment: for the pass that works the steps out once (render/CardKept.h): no numbers per point (a kind with `own` is not for it), no table of shares.
 enum class CardStage { Vertex, Fragment };
