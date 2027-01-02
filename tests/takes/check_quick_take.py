@@ -360,7 +360,7 @@ def carved(name, behind, seen=False):
         print(f"{name}: the stroke in the strip moves up to {high:.6f}; quick against waited {off:.6f}")
         if not high > 0:
             fails.append(f"{name}: the stroke in the strip moved nothing, even waited for")
-        if off > 0.01 * high:
+        if off > (0.0 if alike else 0.01 * high):
             fails.append(f"{name}: the stroke in the strip is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
     elif high != 0:
         fails.append(f"{name}: waited for, the press in the strip made a stroke: this play has the pen on the model")
@@ -468,7 +468,9 @@ def at_once(name, log, strokes, catching):
 
 
 def as_waited(name, log, out, before, more, waited_log, waited_out):
-    """The stroke in the strip is the one that waited for each stroke before it. The carving stroke must have its dabs in both, or the two lie on other ground."""
+    """The stroke in the strip is the one that waited for each stroke before it. The carving stroke must have its dabs in both, or the two lie on other ground.
+    Were the dabs up to it asked for alike to the bit in both plays, every bit of it is the same. (The pen is played by the clock: a dab may be asked for one float step
+    beside where the other play asked. Then within a hundredth of what the stroke moves.)"""
     dabs = lambda text: [int(line.split("picture stroke: ")[1].split()[0]) for line in text.splitlines() if "picture stroke: " in line and " dabs (" in line]
     quick, waited = dabs(log), dabs(waited_log)
     print(f"{name}: dabs of each stroke {quick}, waited for {waited}")
@@ -479,8 +481,13 @@ def as_waited(name, log, out, before, more, waited_log, waited_out):
     if not all(os.path.exists(p) for p in ply):
         fails.append(f"{name}: an export is missing")
         return
+    asked = lambda text: [line.split("its dabs as asked: ")[1].split()[0] for line in text.splitlines() if "its dabs as asked: " in line][:before + 2]
+    if len(asked(log)) != before + 2 or len(asked(waited_log)) != before + 2:
+        fails.append(f"{name}: the log doesn't say how the dabs were asked for")
+        return
+    alike = asked(log) == asked(waited_log)
     moved, high, off = apart_there(*ply)
-    print(f"{name}: the stroke in the strip moves {moved} points by up to {high:.6f}; quick against waited {off:.6f}")
+    print(f"{name}: the stroke in the strip moves {moved} points by up to {high:.6f}; quick against waited {off:.9f}, the dabs asked for {'alike to the bit' if alike else 'a float step apart'}")
     if not high > 0:
         fails.append(f"{name}: the stroke in the strip moved nothing, even waited for")
     if off > 0.01 * high:

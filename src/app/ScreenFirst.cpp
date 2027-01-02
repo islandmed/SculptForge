@@ -29,6 +29,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstdlib>
 #include <future>
 #include <string>
@@ -1106,6 +1107,12 @@ void App::screenFirstLay(PictureStroke& p) {
     std::string from; // one letter a dab, in order
     for (const ScreenSculpt::OnMesh& d : pic.onMesh(nullptr, nullptr)) from += "-pma"[size_t(d.from)];
     SDL_Log("picture stroke: its dabs' places, p from a pixel, m from the points' mean, a asked of the mesh, - from the picture alone: %s", from.c_str());
+    if (static const bool asked = std::getenv("SF_STROKE_LOG") != nullptr; asked) { // (tests: two plays by the clock may ask for a place one float step apart; only the same asking has to give the same bits)
+        uint64_t h = 1469598103934665603ull;
+        for (const ScreenSculpt::Dab& d : p.pic.askedFrom(0))
+            for (const float f : {d.x, d.y, d.radius, d.full, d.strength, d.focal, d.share, float(d.brush), d.invert ? 1.0f : 0.0f}) h = (h ^ std::bit_cast<uint32_t>(f)) * 1099511628211ull;
+        SDL_Log("picture stroke: its dabs as asked: %016llx", (unsigned long long)h);
+    }
     lay->laid = true;
 }
 
