@@ -138,3 +138,8 @@ covers pressure, the curve, Pressure > Size, the eraser, side buttons, leaving p
 `tests/ui/pen_windows_ink.sfui` pen taps on menus, the Move button and the S slider with Windows Ink's stray
 mouse events, and `tests/ui/tablet_hotplug.sfui` plugging in and out, a pen without pressure, the pen leaving and
 coming back mid-drag, side buttons, the eraser and Alt+click on a Part.
+
+On a slow frame a tap on a panel and the next landing arrive together. The landing, and every input after it, then waits until the
+interface has answered the tap (`App::holdPenLanding`), so the stroke is the brush's just tapped
+(`tests/ui/pen_tap_then_land.sfui`). If the window loses the focus in that very frame, the waiting stroke is played at once and still
+has the old brush. That is meant: a stroke somebody drew is never thrown away, and it is one undo.
