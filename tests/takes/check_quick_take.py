@@ -361,7 +361,7 @@ def carved(name, behind, seen=False):
         print(f"{name}: the stroke in the strip moves up to {high:.6f}; quick against waited {off:.6f}")
         if not high > 0:
             fails.append(f"{name}: the stroke in the strip moved nothing, even waited for")
-        if off > (0.0 if alike else 0.01 * high):
+        if off > 0.01 * high:
             fails.append(f"{name}: the stroke in the strip is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
     elif high != 0:
         fails.append(f"{name}: waited for, the press in the strip made a stroke: this play has the pen on the model")
@@ -491,7 +491,7 @@ def as_waited(name, log, out, before, more, waited_log, waited_out):
     print(f"{name}: the stroke in the strip moves {moved} points by up to {high:.6f}; quick against waited {off:.9f}, the dabs asked for {'alike to the bit' if alike else 'a float step apart'}")
     if not high > 0:
         fails.append(f"{name}: the stroke in the strip moved nothing, even waited for")
-    if off > 0.01 * high:
+    if off > (0.0 if alike else 0.01 * high):
         fails.append(f"{name}: the stroke in the strip is not the one that waited: {off:.6f} apart, it moves {high:.6f}")
 
 
