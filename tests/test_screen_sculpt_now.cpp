@@ -702,6 +702,33 @@ TEST(screen_sculpt_a_press_at_an_edge_lands_the_same_before_while_and_after_the_
     }
 }
 
+// What it takes for one surface's points and what for another's goes by how far they lie apart: where the stroke before leaves them, whether that is on the mesh, half on it or not at all.
+TEST(screen_sculpt_a_press_at_an_edge_sorts_its_points_the_same_before_while_and_after_the_stroke_before_goes_onto_the_mesh) {
+    int64_t moved = 0;
+    for (const bool carved : {false, true})
+        for (const int side : {97, 113, 160}) {
+            Waiting w(carved, true, side);
+            const auto now = std::make_shared<MeshNow>(w.m, false);
+            const auto all = [&] {
+                std::vector<int64_t> out;
+                for (float x = w.edge - 12.0f; x < w.edge + 12.0f; x += 1.3f) w.cells = {}, w.apart(x, now), out.push_back(w.cells.wides);
+                return out;
+            };
+            const std::vector<int64_t> before = all();
+            now->moves(w.points);
+            for (size_t i = 0; i < w.points.size(); i += 2) w.m.positions[w.points[i]] += w.moves[i];
+            CHECK(all() == before);
+            for (size_t i = 1; i < w.points.size(); i += 2) w.m.positions[w.points[i]] += w.moves[i];
+            now->moved(1);
+            CHECK(all() == before);
+            // (And it is a question of the stroke at all: read off the mesh it would be another sum.)
+            for (const uint32_t v : w.points) moved += SparsePoints::apart(w.start, v) != SparsePoints::apart(w.m, v);
+            CHECK(std::any_of(before.begin(), before.end(), [](int64_t n) { return n != 0; }));
+        }
+    std::printf("  %lld points the strokes moved have another neighbour's distance than before\n", static_cast<long long>(moved));
+    CHECK(moved > 100);
+}
+
 // The pen's thread asks all the time while another one lays the stroke before, in pieces and several times over; run it with ThreadSanitizer too.
 TEST(screen_sculpt_a_press_at_an_edge_asks_while_the_stroke_before_and_its_mirror_image_go_onto_the_mesh) {
     twice = true;

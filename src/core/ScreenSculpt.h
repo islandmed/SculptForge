@@ -425,6 +425,7 @@ public:
         size_t times = 0, along = 0, looked = 0, sparse = 0;
         double most = 0.0;
         float shortOf = 0.0f;
+        int64_t wides = 0; // what every point looked at said of how far its surface's lie apart, added up (tests: the same whether a waiting stroke is on the mesh yet or not)
     };
     const EdgeCells& edgeCells() const { return edgeCells_; }
     static inline bool kEveryDab = false; // tests: at an edge a point goes through every waiting dab, also those that can't touch it
@@ -567,6 +568,7 @@ private:
             };
             int strokes = 0; // that many were on the mesh when they were asked
             std::unordered_map<uint32_t, Corner> of;
+            std::unordered_map<uint32_t, Corner> beside; // the same for those asked only how far they are from their neighbour: held or not as they are themselves
         };
         std::unique_ptr<Corners> corners;
         float shifted = 0.0f; // no point has gone farther through all dabs since they were taken: each dab's longest move, added up

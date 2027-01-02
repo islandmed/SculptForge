@@ -37,7 +37,7 @@ struct ScreenSculpt::AtEdge {
         eye = glm::vec3(s.back_[3]), axis = -glm::normalize(glm::vec3(s.back_[2]));
         const size_t on = size_t(look.strokes());
         from = on == 0 ? 0 : on <= g.strokes.size() ? g.strokes[on - 1] : g.past.size();
-        if (corners.strokes != look.strokes() || corners.of.size() > kCorners) corners.of.clear(), corners.strokes = look.strokes();
+        if (corners.strokes != look.strokes() || corners.of.size() > kCorners || corners.beside.size() > kCorners) corners.of.clear(), corners.beside.clear(), corners.strokes = look.strokes();
         for (size_t i = from; i < g.past.size(); ++i) {
             const OnMesh& d = g.past[i];
             const float far = kReach * d.reach();
@@ -297,6 +297,20 @@ struct ScreenSculpt::AtEdge {
         bring(v, c);
         return p.x;
     }
+    // SparsePoints::apart() where the dabs so far leave the point and its neighbour: the mesh itself may be half way through a stroke, and has those that wait only later.
+    int wideAt(uint32_t i) {
+        const uint32_t v = whoIs(i);
+        const auto at = [&](uint32_t u) {
+            const auto [it, anew] = corners.beside.try_emplace(u);
+            Ground::Corners::Corner& c = it->second;
+            if (anew) c.p.x = look.place(u), c.p.index = u, c.p.weight = g.asked && g.asked->by && g.asked->by[u] == 2 ? -1.0f : now_.weight(u), c.done = from;
+            bring(u, c);
+            return c.p.x;
+        };
+        const int wide = SparsePoints::apart(mesh, v, at);
+        s.edgeCells_.wides += wide;
+        return wide;
+    }
     glm::vec3 through(uint32_t v) const { // (the same with nothing kept: for many at once, on all threads)
         Ground::Corners::Corner c;
         c.p.x = look.place(v), c.p.index = v, c.p.weight = g.asked && g.asked->by && g.asked->by[v] == 2 ? -1.0f : now_.weight(v), c.done = from;
@@ -349,7 +363,7 @@ struct ScreenSculpt::AtEdge {
         const float step = std::max(kBeside, kApart * kStep * brush) * pixelAt(nearest);
         std::vector<std::pair<float, Start>> all;
         each([&](const Seen& p) {
-            if (const float d = off2(p); d < kMost * kMost) all.push_back({d, {std::floor(p.along / step), p.i, uint8_t((p.x < x ? 1 : 0) + (p.y < y ? 2 : 0)), SparsePoints::apart(mesh, whoIs(p.i))}});
+            if (const float d = off2(p); d < kMost * kMost) all.push_back({d, {std::floor(p.along / step), p.i, uint8_t((p.x < x ? 1 : 0) + (p.y < y ? 2 : 0)), wideAt(p.i)}});
         });
         std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) {
             return a.second.along != b.second.along ? a.second.along < b.second.along : a.second.wide != b.second.wide ? a.second.wide < b.second.wide : a.first != b.first ? a.first < b.first : a.second.i < b.second.i;

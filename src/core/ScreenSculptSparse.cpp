@@ -24,12 +24,9 @@ uint32_t scattered(uint32_t v) {
 }
 } // namespace
 
+int SparsePoints::kind(float apart) { return apart > 0.0f && std::isfinite(apart) ? std::ilogb(apart) : kLow; }
 int SparsePoints::apart(const Mesh& mesh, uint32_t v) {
-    for (const uint32_t u : mesh.neighbors(v)) {
-        const float d = glm::distance(mesh.positions[u], mesh.positions[v]);
-        return d > 0.0f && std::isfinite(d) ? std::ilogb(d) : kLow;
-    }
-    return kNone;
+    return apart(mesh, v, [&](uint32_t u) { return mesh.positions[u]; });
 }
 
 std::vector<size_t> SparsePoints::shared(const std::vector<size_t>& wants, size_t most) {
@@ -104,6 +101,7 @@ void SparseSearch::look(const Mesh& mesh) {
         block.found.fill(0), block.who.clear();
         for (size_t i = b; i < e; ++i) {
             const uint32_t v = uint32_t(from + i);
+            // (Read off the mesh: no stroke can move it meanwhile. App::screenFirstSparse goes on only with none waiting or being laid, and one begins on this same thread.)
             const int wide = SparsePoints::apart(mesh, v);
             if (wide == SparsePoints::kNone) continue;
             const int kind = wide - kLow;

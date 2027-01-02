@@ -30,6 +30,11 @@ struct SparsePoints {
     // How far the points of its surface lie apart round a point, as a power of two: by the first of its edges, as the mesh has it. kNone: it has no edge.
     static constexpr int kNone = -1000;
     static int apart(const Mesh& mesh, uint32_t v);
+    template <class At> static int apart(const Mesh& mesh, uint32_t v, const At& at) { // `at`: where a point is, for whoever may not read it off the mesh
+        for (const uint32_t u : mesh.neighbors(v)) return kind(glm::distance(at(u), at(v)));
+        return kNone;
+    }
+    static int kind(float apart);
     // `most` shared out among those who want `wants`: whoever wants little gets it all, the others the same.
     static std::vector<size_t> shared(const std::vector<size_t>& wants, size_t most);
 };
