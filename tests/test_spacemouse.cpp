@@ -56,6 +56,20 @@ TEST(spacemouse_dead_zone) {
     CHECK(!spaceMouseMotion(axes(0.05f, -0.06f, 0.04f, 0.07f, -0.02f, 0.05f), 1.0f / 60.0f, s).any());
 }
 
+TEST(spacemouse_driver_axes) {
+    // The macOS driver channel's raw counts (#110): rest is zero, a full push
+    // (about 350 counts) is 1, past it clamps, signs and order are kept.
+    const auto rest = spaceMouseDriverAxes({0, 0, 0, 0, 0, 0});
+    for (float v : rest) CHECK(v == 0.0f);
+    const auto full = spaceMouseDriverAxes({350, -350, 175, -175, 700, -700});
+    CHECK(near(full[kSmTx], 1.0f));
+    CHECK(near(full[kSmTy], -1.0f));
+    CHECK(near(full[kSmTz], 0.5f));
+    CHECK(near(full[kSmRx], -0.5f));
+    CHECK(near(full[kSmRy], 1.0f));  // clamped past a full push
+    CHECK(near(full[kSmRz], -1.0f));
+}
+
 TEST(spacemouse_directions_and_rates) {
     SpaceMouseSettings s;
     s.deadZone = 0.0f;

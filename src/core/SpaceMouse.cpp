@@ -146,6 +146,13 @@ float spaceMouseDeadZone(float value, float deadZone) {
     return std::copysign((a - deadZone) / (1.0f - deadZone), value);
 }
 
+std::array<float, kSmAxes> spaceMouseDriverAxes(const std::array<int16_t, kSmAxes>& raw) {
+    std::array<float, kSmAxes> out{};
+    for (int i = 0; i < kSmAxes; ++i)
+        out[size_t(i)] = std::clamp(float(raw[size_t(i)]) / kSpaceMouseDriverFull, -1.0f, 1.0f);
+    return out;
+}
+
 bool spaceMouseStirred(const std::array<float, kSmAxes>& axes, const SpaceMouseSettings& s) {
     if (!s.enabled) return false;
     const float threshold = std::max(s.deadZone * 0.5f, 0.01f);

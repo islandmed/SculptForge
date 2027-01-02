@@ -116,6 +116,12 @@ private:
 // An axis value (-1 .. 1) after the dead zone: 0 inside it, rescaled so the rest of the travel still reaches 1.
 float spaceMouseDeadZone(float value, float deadZone);
 
+// The 3Dconnexion driver's raw axis counts (macOS client channel, #110) as -1 .. 1, in the device's own order
+// (X Y Z Rx Ry Rz). A full push reports about kSpaceMouseDriverFull counts; anything past it clamps. The scale is
+// a starting point to tune on a real cap: the dead zone, speed and inversion settings apply after it, as for SDL.
+constexpr float kSpaceMouseDriverFull = 350.0f;
+std::array<float, kSmAxes> spaceMouseDriverAxes(const std::array<int16_t, kSmAxes>& raw);
+
 // The move for `dt` seconds with the axes held at `axes` (-1 .. 1, the device's raw directions). Rates are per
 // second, so the same deflection turns the view as far at 30 fps as at 144 fps. With turntable on, roll is 0.
 SpaceMouseMotion spaceMouseMotion(const std::array<float, kSmAxes>& axes, float dt, const SpaceMouseSettings& s);

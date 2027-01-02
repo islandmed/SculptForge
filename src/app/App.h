@@ -5547,6 +5547,14 @@ private:
     void spaceMouseEvent(const SDL_Event& e); // hot-plug and buttons
     void spaceMouseScan(bool retry = false);              // take the first SpaceMouse SDL knows about, if none is open
     void spaceMouseClose();
+    // On macOS the cap may arrive through the 3Dconnexion driver instead of SDL (SpaceMouseDriverMac.cpp, #110):
+    // registered with the driver, its axes and buttons feed the same settings and actions, and SDL's reading of
+    // the same cap is ignored so nothing counts twice. The driver channel alone (no SDL device) still counts as
+    // a SpaceMouse present.
+    bool spaceMousePresent() const { return spaceMouse_ != nullptr || spaceMouseDriverActive_; }
+    void spaceMouseButton(int button, bool down); // one button press/release, from SDL or from the driver
+    bool spaceMouseDriverActive_ = false;
+    uint32_t spaceMouseDriverButtons_ = 0; // the driver's button bitmask at the last frame (edges run actions)
     void updateSpaceMouse(float dt);          // once a frame: move the camera by the held axes
     bool keyNavMoving() const { return keyNavMoving_; }
     bool spaceMouseMoving() const { return spaceMouseMoving_; } // keep frames coming while the cap is pushed
@@ -5599,7 +5607,7 @@ private:
     // SpaceMouse.
     bool controllerPress(const std::string& button, bool down);
     void beginControllerCapture(const std::string& actionId); // Hotkeys: the next button press becomes its button
-    bool controllerConnected() const { return !pads_.empty() || spaceMouse_ != nullptr; }
+    bool controllerConnected() const { return !pads_.empty() || spaceMousePresent(); }
     bool capturingController() const { return captureController_ && !capturingShortcut_.empty(); }
     void drawControllerSection();                 // Preferences > Input > Controller
     std::string controllerButtonText(const std::string& button) const; // the translated name
