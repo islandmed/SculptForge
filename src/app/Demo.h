@@ -24,6 +24,7 @@
 #include <chrono>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -193,6 +194,7 @@ private:
     ImVec2 onModel(float u, float v) const;
     // While a scripted pen is pressed (pen_press .. pen_lift): the model's screen box at the press, so pen_sample u v stays
     // where it was put on screen as the edit changes the Part (a clip that shrinks it made the samples chase it).
+    std::optional<ImVec2> penTapNext_; // pen_tap ... next: tapped in the frame of the next pen_press ... land
     mutable bool penBoxFrozen_ = false;
     mutable ImVec2 penBoxLo_{0, 0}, penBoxHi_{0, 0};
 

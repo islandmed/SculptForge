@@ -45,6 +45,52 @@ expect_value undo_steps == $u0+1
 expect_value moved_sum == $slow
 key ctrl+z
 
+# A quick tap, its press and its lift both, and the landing in one frame (a tap is under 100 ms, a heavy model's frame can take 200).
+pen_tap "Clay##brush.clay"
+expect_value brush_type == 1
+pen_tap "Pinch##brush.pinch" next
+pen_press 0.40 0.45 0.8 land 0.45 0.45 0.8 0.50 0.45 0.8 0.55 0.45 0.8 0.60 0.45 0.8
+pen_lift
+expect_value brush_type == $pinch
+expect_value stroke_brush == $pinch
+expect_value undo_steps == $u0+1
+expect_value moved_sum == $slow
+expect_value moved == $slowcount
+key ctrl+z
+pen_tap "Clay##brush.clay"
+pen_tap "Pinch##brush.pinch" next
+pen_press 0.40 0.45 0.8 land 0.45 0.45 0.8 0.50 0.45 0.8 0.55 0.45 0.8 0.60 0.45 0.8 lift
+wait 0.1
+expect_value stroke_brush == $pinch
+expect_value undo_steps == $u0+1
+expect_value moved_sum == $slow
+key ctrl+z
+
+# The window loses the focus while the landing waits: no stroke stays open, nothing comes later, one undo step.
+pen_tap "Clay##brush.clay"
+pen_tap "Pinch##brush.pinch" hold
+pen_press 0.40 0.45 0.8 land 0.50 0.45 0.8 0.60 0.45 0.8 blur
+expect_value stroking == 0
+expect_value pen_events_held == 0
+expect_value undo_steps == $u0+1
+remember moved_sum blurred
+wait 0.5
+expect_value moved_sum == $blurred
+expect_value undo_steps == $u0+1
+pen_lift
+window_focus 1
+expect_value undo_steps == $u0+1
+key ctrl+z
+expect_value moved_sum == 0
+# ... and the next tap and stroke are ordinary ones.
+pen_tap "Pinch##brush.pinch"
+pen_press 0.40 0.45 0.8 land 0.45 0.45 0.8 0.50 0.45 0.8 0.55 0.45 0.8 0.60 0.45 0.8
+pen_lift
+expect_value stroke_brush == $pinch
+expect_value undo_steps == $u0+1
+expect_value moved_sum == $slow
+key ctrl+z
+
 # A stroke straight after a stroke on the model waits for nothing and stays one of its own.
 remember undo_steps u1
 pen_press 0.40 0.45 0.8 land 0.50 0.45 0.8

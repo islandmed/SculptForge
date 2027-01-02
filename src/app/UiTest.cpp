@@ -432,6 +432,7 @@
 //   pen_press U V P land     the same as a pen without hover lands (an Apple Pencil on most iPads): its first motion there and the
 //                            touch come in one frame, straight from wherever it lifted last; still down there (pen_tap ... hold):
 //                            its lift comes in that frame too. Samples of the same frame may follow (U2 V2 P2 ...), and "lift"
+//                            or "blur" (the window loses the keyboard focus, still in that frame)
 //   pen_sample U V P         one sample of the touching pen: its motion to a point on the model, then pressure P
 //                            (SDL's order on every platform)
 //   pen_lift                 the touching pen lifts
@@ -3263,6 +3264,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_sample_pressure") return app_.lastStrokePressure_; // the last stroke sample's (dabs end there)
     if (name == "pen_lost_samples") return double(app_.penDiag_.lostSamples);
     if (name == "pen_axes_after_motion") return app_.penDiag_.axesAfterMotion ? 1.0 : 0.0;
+    if (name == "pen_events_held") return double(app_.heldLanding_.size()); // (a landing behind a tap the interface has not answered)
     if (name == "stroking") return app_.drag_ == App::Drag::Stroke ? 1.0 : 0.0;
     if (name == "tablet_mouse_mode") return app_.uiPrefs_.tablet.mouseMode ? 1.0 : 0.0;
     if (name == "tablet_view_speed") return double(app_.uiPrefs_.tablet.viewSpeed);
@@ -7242,7 +7244,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::PenTap: {
         // pen_tap LABEL [enter] [hold]: a quick tap on the item, down and up within one frame (a pen's tap is often shorter
-        // than a frame at 240 samples a second); enter: the pen only now comes into range there, no hover before it.
+        // than a frame at 240 samples a second); enter: the pen only now comes into range there, no hover before it; next: not yet,
+        // but in the frame of the next pen_press ... land (a quick tap and the landing on one slow frame).
         if (!need(1)) return false;
         const std::string label = w[1];
         const bool enter = std::find(w.begin() + 2, w.end(), "enter") != w.end();
@@ -7253,6 +7256,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (t > 3.0f) fail(line, notFound(label));
             return t > 3.0f;
         });
+        if (std::find(w.begin() + 2, w.end(), "next") != w.end()) {
+            run([this, centre] { penTapNext_ = *centre; });
+            break;
+        }
         run([this, centre, enter, hold] {
             if (enter && penIn_) penProximity(false);
             if (!penIn_) penProximity(true);
@@ -7991,15 +7998,23 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const float u = num(1, 0.5f), v = num(2, 0.5f), pressure = num(3, 0.5f);
         const auto landAt = std::find(w.begin() + 3, w.end(), "land");
         const bool land = landAt != w.end();
-        const bool lift = land && w.back() == "lift";
+        const bool lift = land && w.back() == "lift", blur = land && w.back() == "blur";
         std::vector<float> more; // (the samples of the landing's own frame: u v pressure each)
-        for (auto it = land ? landAt + 1 : w.end(); it != w.end() && !(lift && it + 1 == w.end()); ++it) more.push_back(float(std::atof(it->c_str())));
+        for (auto it = land ? landAt + 1 : w.end(); it != w.end() && !((lift || blur) && it + 1 == w.end()); ++it) more.push_back(float(std::atof(it->c_str())));
         if (more.size() % 3 != 0) {
             error = "pen_press ... land takes its samples as U V P each";
             return false;
         }
-        run([this, u, v, land, lift, pressure, more] {
+        run([this, u, v, land, lift, blur, pressure, more] {
             if (!penIn_) penProximity(true);
+            if (land && penTapNext_) { // (the whole tap, in this frame)
+                penMove(penTapNext_->x, penTapNext_->y);
+                penTouch(true, false);
+                penPressure(0.3f);
+                penTouch(false, false);
+                penPressure(0.0f);
+                penTapNext_.reset();
+            }
             if (land && penDown_) { // (a slow frame: the lift from the panel and the landing arrive together)
                 penTouch(false, false);
                 penPressure(0.0f);
@@ -8015,6 +8030,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 const ImVec2 q = onModel(more[i], more[i + 1]);
                 penMove(q.x, q.y);
                 penPressure(more[i + 2]);
+            }
+            if (blur) {
+                SDL_Event e{};
+                e.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+                e.window.windowID = SDL_GetWindowID(app_.window_);
+                app_.handleEvent(e);
             }
             if (!lift) return;
             penPressed_ = penBoxFrozen_ = false;
