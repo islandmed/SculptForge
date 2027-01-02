@@ -6,7 +6,11 @@ expect_value triangles == 128
 
 key ,
 expect_value library_open == 1
-click "Library/Tool"
+# (By the File menu's entry: the Library's tabs are a list in a narrow window.)
+action file.new_starter
+expect_value library_open == 1
+wait_idle 60
+double_click "Library/.."
 expect "Library/Starter meshes"
 double_click "Library/Starter meshes"
 wait_idle 60

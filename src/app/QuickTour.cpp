@@ -80,7 +80,7 @@ constexpr TourSlide kSlides[] = {
      "The Library (comma) holds starter meshes, brushes, alphas, Lit Spheres and snapshots. Brush along curve (Tool > "
      "Tube) sculpts with any brush along a curve drawn on the model. A pack (.sfpack) brings brushes, alphas and Lit "
      "Spheres in one file; File > Install Pack shows what is inside before anything is installed.",
-     nullptr, "@Library"},
+     nullptr, "file.new_starter"}, // (the Library on the starter meshes: its first tab is empty for a new user)
     {"parts", "Build with Parts", "images/quick-tour/10-parts.jpg",
      "Tool > Parts > Append adds primitives (gears, stairs, coils and more). The Boolean row combines Parts live, with "
      "ready-made cutters (Add cutter...) and a Blend slider that rounds the seam. Insert on the model drags a shape or a "
@@ -190,7 +190,7 @@ constexpr TourRing kRings[] = {
     {"images/quick-tour/05-levels.jpg", 806, 28, 288, 180},  // the Levels block
     {"images/quick-tour/06-masking.jpg", 808, 58, 284, 128}, // the Shapes row
     {"images/quick-tour/07-cut.jpg", 804, 148, 288, 148},    // the Cut shapes
-    {"images/quick-tour/08-library.jpg", 10, 40, 1044, 182}, // the Library's brush row
+    {"images/quick-tour/08-library.jpg", 10, 40, 1044, 182}, // the Library's row of starter meshes
     {"images/quick-tour/09-bake.jpg", 806, 334, 288, 292},   // the Bake panel
     {"images/quick-tour/10-parts.jpg", 806, 296, 288, 150},  // Boolean, Cutter and Array
     {"images/quick-tour/11-pose.jpg", 676, 196, 176, 436},   // the skeleton

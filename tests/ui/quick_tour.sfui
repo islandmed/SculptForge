@@ -134,17 +134,19 @@ shot 07-cut
 key escape
 click "Next##quicktour.aside"
 
-# 7. Brushes, alphas and the Library: the Library opens.
+# 7. Brushes, alphas and the Library: the Library opens on the starter meshes, at every window size (its first tab is empty for a
+# new user).
 expect_value quick_tour_slide == 7
 shot tour-07
 click "Show me##quicktour"
-click "Library/Brush"
-wait 0.5
+wait_idle 60
+expect "Library/Human Head"
+expect "Library/Bust"
 mouse_leave
 wait 0.2
 shot 08-library
 key comma
-expect_not "Library/Brush"
+expect_not "Library/Human Head"
 click "Next##quicktour.aside"
 
 # 8. Build with Parts: Tool > Parts (the shot shows the Boolean row and Array on a few Parts).

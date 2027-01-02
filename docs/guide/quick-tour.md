@@ -108,7 +108,7 @@ Holes](geometry.md#fill-holes).
 
 ## Brushes, alphas and the Library
 
-![The Library's Brush tab](images/quick-tour/08-library.jpg)
+![The Library on the starter meshes](images/quick-tour/08-library.jpg)
 
 <kbd>B</kbd> opens the brush picker; type the first letters of a name to pick one. Its **Insert** group (or typing
 `kitbash`) drops shapes and kitbash sets on the model: drag on the surface. The **Alpha** tile picks the stamp shape. The **Library** (<kbd>,</kbd>) holds starter meshes, brushes, alphas, Lit Spheres and snapshots. **Brush along curve**
