@@ -415,17 +415,17 @@ def second_try(name, catching=False, legs=2, held=True, before=5, more=2):
     places = measured(begin, done)
     known = ["wait_value picture_coarse_known == 1 30"]  # (looked for a part each frame once the model is there: a press before that goes without)
     lines += known
-    word = lambda play_line, s: "drag_path " + " ".join(play_line.split()[1:5]) + f" view S={s}"
-    first = [f"drag_path 0.47 {0.44 + 0.02 * i:.2f} 0.50 {0.45 + 0.02 * i:.2f} view S=0.1" for i in range(before)]
+    word = lambda play_line, s: "drag_path " + " ".join(play_line.split()[1:5]) + f" view S={s} steps={round(60 * s)}"
+    first = [f"drag_path 0.47 {0.44 + 0.02 * i:.2f} 0.50 {0.45 + 0.02 * i:.2f} view S=0.1 steps=6" for i in range(before)]
     x0, y0, x1, y1 = places["carve"][1].split()[1:5]
     ends = (f"{x0} {y0}", f"{x1} {y1}")
     for i in range(legs):
-        carve = (carve if i else []) + [f"drag_path {ends[i % 2]} {ends[(i + 1) % 2]} view S=0.2 keep", "wait 0.1"]
+        carve = (carve if i else []) + [f"drag_path {ends[i % 2]} {ends[(i + 1) % 2]} view S=0.2 steps=12 keep", "wait 0.1"]
     carve = ["hold alt"] + carve + ["release", "hold none"]
     press = [word(places["press"][0], 0.3)]
     # (catching: its last dab stays until the press comes, so it is still catching up then on any machine)
     lines += first + ["wait 0.6"] + ["picture_dab_hold"] * catching + carve + ([] if catching else ["wait 0.6"]) + press
-    lines += [f"drag_path 0.47 {0.55 + 0.02 * i:.2f} 0.50 {0.56 + 0.02 * i:.2f} view S=0.1" for i in range(more)] + done
+    lines += [f"drag_path 0.47 {0.55 + 0.02 * i:.2f} 0.50 {0.56 + 0.02 * i:.2f} view S=0.1 steps=6" for i in range(more)] + done
     script = os.path.join(root, name + ".sfui")
     open(script, "w").write("\n".join(lines + export("quick")) + "\n")
     # The same strokes, each waited for: a play of its own beside it, and no lay in it is held up (seven times four seconds for nothing).
