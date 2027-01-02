@@ -332,7 +332,8 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     Dab d = asked;
     const float r = std::max(d.radius, 1.0f);
     if (!askPicker(asked, only != nullptr)) return false;
-    layGrid(r);
+    if (!ground_ || !told_) draw();
+    if (!later_) layGrid(r);
     const auto look = [&] {
         if (!(d.x >= 0.0f && d.y >= 0.0f && d.x < float(v_.width) && d.y < float(v_.height))) return false;
         surfaceAt(int(d.x), int(d.y), 1, 1, around_);
@@ -342,7 +343,11 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
     glm::vec3 where(0.0f); // the pen touches
     bool known = false;
     if (ground_ && (told_ || !ground_->masked || now_) && !place(d.x, d.y, full, where, known)) return false;
-    if (!look()) { // (sliding over an outline: as pickNearCursor does on the mesh)
+    if (later_) { // (the mesh has said where)
+        const float z = toPicture(where).z;
+        if (z <= kBackground) return false;
+        around_.assign(9, kBackground), around_[4] = z;
+    } else if (!look()) { // (sliding over an outline: as pickNearCursor does on the mesh)
         const float z = known ? toPicture(where).z : nearestShown(d.x, d.y, full);
         if (z <= kBackground) return false;
         if (known || !look()) around_.assign(9, kBackground), around_[4] = z;
@@ -380,6 +385,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         bool scarce = on < kFew && !all;
         if (scarce) {
             l.mesh = seen;
+            if (later_) draw(), layGrid(r);
             if (!fromGrid()) return false;
         } else if (on == 0) {
             return false;
@@ -412,7 +418,7 @@ bool ScreenSculpt::roamingDab(const Dab& asked, Laid* only) {
         if (twice_) picker_->mirrored(copy_);
         picker_->laid(l.mesh);
     }
-    moveGrid(laid_.back().mesh);
+    if (!later_) moveGrid(laid_.back().mesh);
     ++dabs_;
     return true;
 }

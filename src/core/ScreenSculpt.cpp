@@ -55,7 +55,7 @@ bool ScreenSculpt::reserve(size_t pixels) {
 
 void ScreenSculpt::clear() {
     dabs_ = 0, strokesOn_ = 1;
-    laid_.clear(), asked_.clear(), others_.clear(), cast_ = {};
+    laid_.clear(), asked_.clear(), others_.clear(), cast_ = {}, later_ = nullptr, drew_ = false;
     run_.down = run_.waits = run_.stamp = false, run_.way = 0.0, run_.box = {};
     ground_.reset(), planned_ = false, scarce_ = 0, unpaired_ = false, doubted_ = letGo_ = false, steady_.reset();
     changed_ = {};
