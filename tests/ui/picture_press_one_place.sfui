@@ -1,8 +1,8 @@
 # cold
 # A press held only because as many strokes wait as may (12) goes as soon as one of them has its place free, not when the last has landed; an undo pressed
-# after it keeps its place behind it. The strokes land where they did when each was waited for. (Each lay takes 2 s: SF_PICTURE_LAY_DELAY_MS.)
+# after it keeps its place behind it. The strokes land where they did when each was waited for. (Each lay takes 1 s: SF_PICTURE_LAY_DELAY_MS.)
 run ui_look look=classic layout=classic
-run new_sphere subdivisions=7
+run new_sphere subdivisions=6
 wait_idle 120
 interactive_strokes picture
 click "Standard##brush.standard"
