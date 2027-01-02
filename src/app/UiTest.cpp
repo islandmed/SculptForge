@@ -611,6 +611,7 @@
 #include "core/Multires.h"
 #include "core/MicroTiles.h"
 #include "core/PerfTrace.h"
+#include "core/PictureMemory.h"
 #include "core/ExtractMirror.h"
 #include "core/PrimitiveKit.h"
 #include "core/Primitives.h"
@@ -1215,11 +1216,19 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_press_waits") return double(app_.picturePressWaits_); // presses held back for strokes being laid
     if (name == "picture_strokes_waiting") return double(app_.pictureStrokes_.size());
     if (name == "picture_coarse_known") return app_.pictureSparse_ && app_.pictureSparse_->of(app_.doc_.mesh) && app_.pictureSparse_->made() ? 1.0 : 0.0;
-    if (name == "picture_stage_held") return double(app_.pictureStage_.load()); // SF_PICTURE_HOLD: 1 moved, 2 packing, 3 packed, 4 going back, 5 about to move the mesh, 6 not begun
+    if (name == "picture_stage_held") return double(app_.pictureStage_.load()); // SF_PICTURE_HOLD: 1 moved, 2 packing, 3 packed, 4 going back, 5 about to move the mesh, 6 not begun, 7 about to say that it is right
+    if (name == "mesh_right") return app_.strokeMeshRight() ? 1.0 : 0.0;        // the mesh is right for a stroke the card has not got yet
+    if (name == "mesh_right_said") return app_.meshRightSaid() ? 1.0 : 0.0; // ... the word alone, whatever became of the stroke
+    if (name == "mesh_reads") return double(app_.meshReads_);                  // SF_MESH_READ: how often it read, was asked to end, was ended
+    if (name == "mesh_read_hash") return double(app_.meshReadHash_ % 1000000000000ull); // what it read: mesh_state_hash at that moment
+    if (name == "mesh_reads_asked") return double(app_.meshReadsAsked_);
+    if (name == "mesh_reads_finished") return double(app_.meshReadsFinished_);
+    if (name == "mesh_readers") return double(app_.meshReaders_.count());
     if (name == "picture_goes_back") return !app_.pictureStrokes_.empty() && app_.pictureStrokes_.front()->goesBack ? 1.0 : 0.0; // taken back from the mesh, not through yet
     if (name == "picture_dabs_astray") return double(app_.pictureDabsAstray_); // dabs on the picture that saw the stroke thread's own view and brush
     if (name == "picture_taken_away") return double(app_.pictureTakenAway_.load()); // ... whose picture was dropped while the thread read it
     if (name == "picture_stroke_kept") return app_.pictureStrokeKept() ? 1.0 : 0.0; // the stroke thread keeps one in memory
+    if (name == "picture_places_kept") return double(PictureMemory::shared().of(PictureMemory::Kind::Places)); // bytes: where a stroke on a layer found its points, until it is with the renderer
     if (name == "picture_backs") return double(app_.pictureBacks_);            // strokes taken back while they moved the mesh
     if (name == "picture_backs_whole") return double(app_.pictureBacksWhole_); // ... that left it as it was to the bit
     if (name == "picture_strokes_dropped") return double(app_.pictureDropped_); // taken back by Undo before they were on the mesh, since the start
@@ -1228,6 +1237,11 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picture_ahead_asked") return double(app_.renderer_.pictureAheadAsked()); // frames asked for to take a picture at rest, since the start: they end
     if (name == "picture_ahead_taken") return double(app_.renderer_.pictureAheadTaken());
     if (name == "picture_near_frames") return double(app_.pictureNearFrames_); // frames in which its memory is being taken as the pen comes near; 0: all there, or none asked for
+    if (name == "picture_card_begun") { // 1: the picture taken at rest that a press would find now is wholly begun on the card
+        int w = 0, h = 0;
+        const size_t number = app_.renderer_.pictureAheadReady(w, h);
+        return number && app_.pictureSpare_ && app_.pictureSpare_->ahead == number && app_.pictureCardBegun_ == number && app_.renderer_.pictureBegunPieces() == PictureSurface::kPieces ? 1.0 : 0.0;
+    }
     if (name == "picture_card_bytes") return double(app_.renderer_.pictureBytes()); // what pictures hold on the graphics card
     if (name == "picture_mesh_shot") return app_.screenFirstShots_ >= 100 ? 1.0 : 0.0; // (SF_PICTURE_SHOTS: the last stroke's shot of the mesh is written)
     if (name == "view_shot") return app_.viewShotAsked_ = true, 1.0; // (SF_PICTURE_SHOTS)
@@ -8934,7 +8948,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "pen_enter", "pen_press", "pen_sample", "pen_lift", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "trackpad_scroll", "trackpad_pinch", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
             // (lets a held stroke go, or a stage of its laying; no other variable: a take can't lift what it is refused)
-            const bool layGo = tests && verb == "env" && words.size() == 3 && (words[1] == "SF_MOVE_LAY_MS" || words[1] == "SF_PICTURE_HOLD");
+            const bool layGo = tests && verb == "env" && words.size() == 3 && (words[1] == "SF_MOVE_LAY_MS" || words[1] == "SF_PICTURE_HOLD" || words[1] == "SF_MESH_READ");
             if (!checks && !layGo && !(tests && (verb == "action" || verb == "picture_dab_hold")) && !allowed.count(verb)) { // (a test's take may set the app up by its own commands)
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";

@@ -60,6 +60,9 @@ EOF
 # The real tree's What's New may still hold {{NAME}} placeholders for numbers not measured yet; this test is about the
 # steps, so the sandbox fills them (the placeholder check itself is tested below).
 sed -i 's/{{[A-Z0-9_]*}}/measured/g' docs/guide/whats-new.md CHANGELOG.md
+# The real list of guide files published early may name What's New, and then no beta may fold notes into it (release.sh errata_beta_ok; its
+# cases: tests/release_beta_site_test.sh). Here the steps are the point, so the list is empty.
+sed -i '/^[[:space:]]*[^#[:space:]]/d' docs/guide/ERRATA.txt
 # The site pages too, from the sandbox's own generator (after the placeholders above). A base whose committed
 # supporters.html or sitemap.xml trails build_site.py (automation commits site data between releases, so branches on an
 # older main carry the trail) left step bump's regeneration uncommitted, and step check stopped on "uncommitted

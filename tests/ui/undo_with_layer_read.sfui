@@ -1,0 +1,105 @@
+# cold (the number of points that counts as heavy is read once per process: a warm server would keep the last test's)
+# Undo of a stroke on a sculpt layer while it is packed for the card and somebody reads the mesh (MeshRight.h): the points and the layer's offsets (seen at another
+# weight) as before the stroke, to the bit. A reader who ends for Undo: gone at once. One who doesn't: it lands first, then goes as any step does.
+# (SF_PICTURE_HOLD: the laying thread waits in that stage until Undo has come. SF_MESH_READ: somebody reads from the signal on, until told.)
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=7
+key x
+wait 0.2
+expect_value symmetry_x == 0
+interactive_strokes picture
+camera 0 0
+key f
+wait_idle 30
+expect_value picture_strokes == 1
+click "Standard##brush.standard"
+brush_size 120
+hover_window 0.431 0.515 0.4
+wait 0.3
+run layer_add name=One
+run layer_add name=Two
+run layer_set_weight index=1 weight=0.5
+wait_idle 60
+expect_value undo_steps == 2
+# an older stroke on the layer, then the model at another weight and back
+drag_frames 0.44 0.56 0.56 0.40 4 older
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value undo_steps == 3
+run layer_set_weight index=1 weight=1
+wait_idle 60
+remember mesh_state_hash whole
+run layer_set_weight index=1 weight=0.5
+wait_idle 60
+remember mesh_state_hash half
+# the reader ends for Undo
+env SF_MESH_READ ends
+env SF_PICTURE_HOLD packing
+drag_frames 0.42 0.42 0.58 0.52 4 ends
+wait_value picture_stage_held == 2 60
+wait_value mesh_reads == 1 10
+expect_value mesh_right == 1
+expect_value mesh_readers == 1
+expect_value picture_strokes_waiting == 1
+expect_value picture_places_kept > 0
+expect_value picture_backs == 0
+key ctrl+z
+wait 0.1
+expect_value picture_backs == 1
+expect_value mesh_reads_finished == 1
+expect_value mesh_readers == 0
+expect_value mesh_right == 0
+env SF_PICTURE_HOLD no
+env SF_MESH_READ no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs_whole == 1
+expect_value undo_steps == 3
+expect_value picture_places_kept == 0
+expect_value mesh_state_hash == $half
+run layer_set_weight index=1 weight=1
+wait_idle 60
+expect_value mesh_state_hash == $whole
+run layer_set_weight index=1 weight=0.5
+wait_idle 60
+expect_value mesh_state_hash == $half
+# the reader stays
+env SF_MESH_READ stays
+env SF_PICTURE_HOLD packing
+drag_frames 0.42 0.42 0.58 0.52 4 stays
+wait_value picture_stage_held == 2 60
+wait_value mesh_reads == 2 10
+expect_value mesh_readers == 1
+expect_value picture_places_kept > 0
+key ctrl+z
+wait 0.2
+expect_value picture_backs == 1
+expect_value mesh_reads_asked == 1
+expect_value mesh_reads_finished == 1
+expect_value mesh_readers == 1
+expect_value mesh_right == 1
+env SF_PICTURE_HOLD no
+wait_value picture_strokes_waiting == 0 60
+wait_value stroke_draining == 0 60
+wait_value after_lift_busy == 0 60
+wait_idle 60
+wait 0.3
+expect_value picture_backs == 1
+expect_value mesh_reads_finished == 2
+expect_value mesh_readers == 0
+expect_value undo_steps == 3
+expect_value picture_places_kept == 0
+expect_value mesh_state_hash == $half
+run layer_set_weight index=1 weight=1
+wait_idle 60
+expect_value mesh_state_hash == $whole
+run layer_set_weight index=1 weight=0.5
+wait_idle 60
+expect_value mesh_state_hash == $half
+env SF_MESH_READ no

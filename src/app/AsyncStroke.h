@@ -66,6 +66,7 @@ struct App::StrokeSolver {
     Renderer::StrokeUpload upload;
     bool uploadReady = false; // packed (else the main thread's syncScene sends the change)
     bool done = false;        // a finished batch waits for its commit
+    MeshRight meshRight;      // the stroke whose points, normals and tree the mesh has, from before its packing until its commit (App::strokeMeshRight)
 
 private:
     void loop();

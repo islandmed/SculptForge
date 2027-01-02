@@ -4867,6 +4867,12 @@ bool Renderer::pictureByDabs(const glm::mat4& view, const glm::mat4& proj) {
     return pictureHeld_ && (picture_.knowsPixels() || pictureSettings_.unlit || !pictureLook_.needsPixels()) && picture_.byDabs(view, proj, activeMasked());
 }
 
+bool Renderer::pictureByDabsAhead(const glm::mat4& view, const glm::mat4& proj, int side) {
+    if (ahead_ != Ahead::Ready || pictureHeld_ || (drawList_.size() > 1 && !picture_.hasBehind())) return true;
+    if (!picture_.knowsPixels() && !pictureSettings_.unlit && pictureLook_.needsPixels()) return true;
+    return picture_.byDabsAhead(view, proj, activeMasked(), side);
+}
+
 bool Renderer::activeMasked() const {
     for (const DrawItem& i : drawList_)
         for (const MeshSlot& s : slots_)

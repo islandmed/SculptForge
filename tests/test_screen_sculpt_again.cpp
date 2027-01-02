@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -1713,6 +1714,49 @@ TEST(screen_sculpt_a_dab_that_goes_through_its_set_is_the_one_that_walked) {
             }
     ScreenSculpt::kEnough = enough;
     CHECK(rims > 0 && alone > 0); // (both: a set by itself, and one with a walk of the rim)
+}
+
+// The stroke before gave its grid to the one after (ScreenSculpt::beginOn()): laid, and that one done again, the mesh is the one without, to the bit.
+TEST(screen_sculpt_a_stroke_done_again_is_the_same_whether_the_grid_was_handed_on) {
+    const Ball ball;
+    const float mid = kSize * 0.5f, rim = float(ball.rim);
+    struct Way { glm::vec2 a, b; };
+    const Way ways[3] = {{{rim - 14.0f, mid - 70.0f}, {rim - 10.0f, mid + 60.0f}}, {{rim - 90.0f, mid - 30.0f}, {rim + 12.0f, mid + 25.0f}}, {{rim - 20.0f, mid + 60.0f}, {rim - 60.0f, mid - 60.0f}}};
+    const bool was = ScreenSculpt::handOn;
+    for (const BrushType brush : {BrushType::Standard, BrushType::Clay}) {
+        ScreenSculpt::Dab d;
+        d.radius = 40.0f, d.strength = 0.8f, d.brush = brush;
+        const auto press = [&](const Way& w) {
+            ScreenSculpt::Dab p = d;
+            p.x = w.a.x, p.y = w.a.y;
+            return ScreenSculpt::Press{4, p, {}, false, {}, {}, {}};
+        };
+        Mesh first;
+        for (const bool on : {false, true}) {
+            ScreenSculpt::handOn = on;
+            std::vector<ScreenSculpt> pics(3);
+            CHECK(pics[0].begin(ball.v, ball.cast(ball.mesh)));
+            pics[0].ground(ball.mesh, press(ways[0]));
+            for (size_t k = 0; k < 3; ++k) {
+                if (k) pics[k].beginOn(pics[k - 1]), pics[k].roam();
+                else pics[k].roam();
+                ball.draw(pics[k], d, ways[k].a, ways[k].b);
+                CHECK(pics[k].handedGrid() == (on && k > 0));
+            }
+            Mesh redone = ball.mesh;
+            ScreenSculpt anew;
+            Ball::lay(pics[0], redone);
+            for (size_t k = 1; k < 3; ++k) {
+                BVH tree;
+                tree.build(redone);
+                CHECK(pics[k].again(anew, redone, press(ways[k]), Ball::by(redone, tree)) == ScreenSculpt::Again::Done);
+                Ball::lay(anew, redone);
+            }
+            if (!on) first = redone;
+            else CHECK(std::memcmp(redone.positions.data(), first.positions.data(), first.positions.size() * sizeof first.positions[0]) == 0);
+        }
+    }
+    ScreenSculpt::handOn = was;
 }
 
 // Pressed before the mesh's list of twins was there (28M: some seconds after opening), a mirrored stroke is done again with it at the lay: it lands where it was shown and
