@@ -221,6 +221,16 @@ const char* FloatingWindowAt(ImVec2 p) {
     return nullptr;
 }
 
+void PenLandedAt(ImVec2 p) {
+    ImGuiContext* g = ImGui::GetCurrentContext();
+    if (!g || !g->HoveredWindow || ImGui::IsAnyMouseDown()) return; // (a held button's drag keeps its owner)
+    ImGuiWindow *now = nullptr, *under = nullptr;
+    ImGui::FindHoveredWindowEx(p, true, &now, &under);
+    if (now) return;
+    g->HoveredWindow = g->HoveredWindowUnderMovingWindow = nullptr;
+    if (g->OpenPopupStack.Size == 0) g->IO.WantCaptureMouse = false;
+}
+
 void KeepUnderFloatingWindows() {
     ImGuiContext& g = *GImGui;
     ImGuiWindow* self = ImGui::GetCurrentWindow();

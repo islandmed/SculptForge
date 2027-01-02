@@ -55,8 +55,16 @@ PenAction penActionFromId(const std::string& id, PenAction fallback);
 
 constexpr int kPenButtons = 3; // SDL pen buttons 1 (lower barrel), 2 (upper barrel), 3 (third, e.g. Pro Pen 3D)
 
+// The iPad's pen is the Apple Pencil: SDL reports force / the largest force it can measure, several times an ordinary
+// press, so with a linear curve a normal stroke came out at a fraction of the brush's Intensity. Its default is Soft.
+#if defined(SF_IOS)
+inline constexpr bool kApplePencil = true;
+#else
+inline constexpr bool kApplePencil = false;
+#endif
+
 struct TabletSettings {
-    PressureCurve curve;
+    PressureCurve curve = kApplePencil ? PressureCurve::soft() : PressureCurve::linear();
     PenAction eraser = PenAction::Invert;
     // Lower button: right-click (drag to rotate, as with a Wacom's default mapping); upper: Alt (invert);
     // third: pan.
@@ -81,8 +89,11 @@ struct TabletSettings {
 #endif
 };
 
-Json toJson(const TabletSettings& t);
-void fromJson(const Json& j, TabletSettings& t);
+// The curve was always saved, touched or not: on the iPad a saved Linear without the mark "pencilCurve" is the old default
+// and becomes Soft, once. The mark is written from then on, so a Linear chosen by hand stays. Any other curve stays as it is.
+// Elsewhere a marked curve (settings taken from an iPad) is not read: that system keeps its own.
+Json toJson(const TabletSettings& t, bool pencil = kApplePencil);
+void fromJson(const Json& j, TabletSettings& t, bool pencil = kApplePencil);
 
 // Guards the start of a pen stroke against pressure spikes: the pen touches down
 // before (or after) its first pressure sample, and the value left over from the
