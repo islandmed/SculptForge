@@ -234,6 +234,7 @@ void App::startNewTexture() {
 }
 
 void App::decimateCopyForAutoUv() {
+    if (waitsForStrokes("decimated copy", [this] { decimateCopyForAutoUv(); })) return;
     autoUvTooDetailed_ = {};
     runCommand("part_duplicate");
     if (!lastCommandOk_) return;

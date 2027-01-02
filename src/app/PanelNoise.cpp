@@ -81,8 +81,10 @@ std::string App::noisePresetFolder() const { return library_.user.empty() ? std:
 void App::noiseRun(const char* command, Args extra) {
     Args a = noise_.settings.toArgs();
     for (auto& [k, v] : extra) a[k] = v;
-    runCommand(command, a);
-    noise_.note = status_;
+    afterStrokes("noise", [this, name = std::string(command), a] {
+        runCommand(name, a);
+        noise_.note = status_;
+    });
 }
 
 Mesh* App::noisePreviewMesh() { return noise_.shown.get(); }

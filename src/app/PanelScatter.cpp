@@ -31,6 +31,7 @@ constexpr double kLiveMs = 60.0;
 } // namespace
 
 void App::runScatter() {
+    if (waitsForStrokes("scatter", [this] { runScatter(); })) return;
     const int piece = scatterPiece_ ? doc_.partIndex(scatterPiece_) : -1;
     if (scatterPiece_ && (piece < 0 || piece == doc_.activePart)) scatterPiece_ = 0;
     Args a{{"count", double(scatterCount_)},

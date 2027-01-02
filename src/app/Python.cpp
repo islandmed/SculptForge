@@ -336,6 +336,7 @@ bool PythonScripting::load() {
     side.document = &app_.doc_;
     side.registry = &app_.commands_;
     side.run = [this](const std::string& name, const Args& args) {
+        const App::DrawingPanels atOnce(app_, false);
         app_.runCommand(name, args);
         return CommandResult{app_.lastCommandOk_, app_.status_};
     };

@@ -5042,6 +5042,24 @@ public:
     }
 private:
     void runDrainQueue();
+    // What a person clicks while the app draws its panels waits for strokes as a key does (runCommand). Code that reads what its command did goes
+    // through afterStrokes (now, or as a whole once they are in) or begins with waitsForStrokes; AtOnce: whoever needs the answer on the next line.
+    struct DrawingPanels {
+        int& depth;
+        int was;
+        DrawingPanels(App& app, bool on) : depth(app.panelClicks_), was(app.panelClicks_) { depth = on ? was + 1 : 0; }
+        ~DrawingPanels() { depth = was; }
+    };
+    bool panelClickWaits() const;
+    bool waitsForStrokes(const char* what, std::function<void()> again); // true: kept for later, the caller returns
+    void afterStrokes(const char* what, std::function<void()> run);
+    void sayPanelClickWaits();
+    bool samePanelDrag();
+    static constexpr const char* kHeldClick = "(click)"; // one of heldClicks_ waiting in drainQueue_
+    int panelClicks_ = 0;
+    std::map<std::string, std::function<void()>> heldClicks_;
+    uint64_t heldClickId_ = 0;
+    unsigned int panelDragId_ = 0; // the slider whose command is the last one waiting: its next value takes that one's place
     bool heldPressWaitsForFrame();
     bool heldPressWaited_ = false; // the press at the head of the queue has had its frame
     bool settling_ = false;        // inside settleStrokes: no frame is drawn before it returns

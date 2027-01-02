@@ -76,16 +76,19 @@ void App::drawSelectionSetsSection(bool masksOnly) {
     if (ImGui::Button(tr(masksOnly ? "Store##stm" : "Store##selsets"), ImVec2(third, 0))) {
         std::string name = setNameBuffer_;
         if (name.empty()) name = masksOnly ? "Mask" : "Set";
-        runCommand("selection_set_store", {{"name", name}, {"channels", masksOnly ? std::string("mask") : channelArg(setChannels_ ? setChannels_ : kSetMask)}});
-        if (lastCommandOk_) {
-            selectedSet_ = name;
-            setPicks_ = {name};
-            // Suggest the next name ("Set 1" -> "Set 2").
-            const size_t digits = name.find_last_not_of("0123456789");
-            int n = digits + 1 < name.size() ? std::atoi(name.c_str() + digits + 1) + 1 : 2;
-            const std::string stem = digits + 1 < name.size() ? name.substr(0, digits + 1) : name + " ";
-            std::snprintf(setNameBuffer_, sizeof setNameBuffer_, "%s%d", stem.c_str(), n);
-        }
+        const std::string channels = masksOnly ? std::string("mask") : channelArg(setChannels_ ? setChannels_ : kSetMask);
+        afterStrokes("store", [this, name, channels] {
+            runCommand("selection_set_store", {{"name", name}, {"channels", channels}});
+            if (lastCommandOk_) {
+                selectedSet_ = name;
+                setPicks_ = {name};
+                // Suggest the next name ("Set 1" -> "Set 2").
+                const size_t digits = name.find_last_not_of("0123456789");
+                int n = digits + 1 < name.size() ? std::atoi(name.c_str() + digits + 1) + 1 : 2;
+                const std::string stem = digits + 1 < name.size() ? name.substr(0, digits + 1) : name + " ";
+                std::snprintf(setNameBuffer_, sizeof setNameBuffer_, "%s%d", stem.c_str(), n);
+            }
+        });
     }
     if (masksOnly)
         ui::HelpText("Store", nullptr,
@@ -106,11 +109,13 @@ void App::drawSelectionSetsSection(bool masksOnly) {
             ui::HelpText(title.c_str(), nullptr, kToggles[i].help, area);
         }
         if (ImGui::Button(tr("From Visible##selsets"), ImVec2(half, 0))) {
-            runCommand("selection_set_from_visible");
-            if (lastCommandOk_ && doc_.mesh.selectionSets) {
-                selectedSet_ = doc_.mesh.selectionSets->sets.back()->name;
-                setPicks_ = {selectedSet_};
-            }
+            afterStrokes("store", [this] {
+                runCommand("selection_set_from_visible");
+                if (lastCommandOk_ && doc_.mesh.selectionSets) {
+                    selectedSet_ = doc_.mesh.selectionSets->sets.back()->name;
+                    setPicks_ = {selectedSet_};
+                }
+            });
         }
         ui::HelpText("From Visible", nullptr, "Quick set: store the faces shown right now (Visible, Visible 2, ...).", area);
         ImGui::SameLine();
@@ -235,11 +240,13 @@ void App::drawSelectionSetsSection(bool masksOnly) {
         ImGui::SameLine();
         if (ImGui::Button(tr(masksOnly ? "OK##maskrename" : "OK##setrename"), ImVec2(third, 0)) || enter) {
             renamingSet_ = false;
-            runCommand("selection_set_rename", {{"name", name}, {"to", std::string(setRenameBuffer_)}});
-            if (lastCommandOk_) {
-                selectedSet_ = setRenameBuffer_;
-                setPicks_ = {selectedSet_};
-            }
+            afterStrokes("rename", [this, name, to = std::string(setRenameBuffer_)] {
+                runCommand("selection_set_rename", {{"name", name}, {"to", to}});
+                if (lastCommandOk_) {
+                    selectedSet_ = to;
+                    setPicks_ = {selectedSet_};
+                }
+            });
             return;
         }
     }
@@ -268,11 +275,13 @@ void App::drawSelectionSetsSection(bool masksOnly) {
     const bool merge = ImGui::Button(tr(masksOnly ? "Merge##stm" : "Merge##selsets"), ImVec2(quarter, 0));
     ImGui::EndDisabled();
     if (merge) {
-        runCommand("selection_set_merge", masksOnly ? Args{{"names", picks}, {"channels", std::string("mask")}} : Args{{"names", picks}});
-        if (lastCommandOk_ && doc_.mesh.selectionSets) {
-            selectedSet_ = doc_.mesh.selectionSets->sets.back()->name;
-            setPicks_ = {selectedSet_};
-        }
+        afterStrokes("merge", [this, picks, masksOnly] {
+            runCommand("selection_set_merge", masksOnly ? Args{{"names", picks}, {"channels", std::string("mask")}} : Args{{"names", picks}});
+            if (lastCommandOk_ && doc_.mesh.selectionSets) {
+                selectedSet_ = doc_.mesh.selectionSets->sets.back()->name;
+                setPicks_ = {selectedSet_};
+            }
+        });
         return;
     }
     ui::HelpText("Merge", nullptr,
@@ -331,9 +340,11 @@ void App::drawSelectionSetsSection(bool masksOnly) {
     if (sel.has(kSetMorph) && !several) {
         const bool target = list->morphTarget == name;
         if (ImGui::Button(target ? tr("Clear Morph Target##selsets") : tr("Morph Target##selsets"), ImVec2(half, 0))) {
-            runCommand("selection_set_morph_target", {{"name", target ? std::string() : name}});
-            if (lastCommandOk_ && !target)
-                if (const Action* a = actions_.find("brush.morph"); a && a->run) a->run(); // ready to brush toward it
+            afterStrokes("morph target", [this, name, target] {
+                runCommand("selection_set_morph_target", {{"name", target ? std::string() : name}});
+                if (lastCommandOk_ && !target)
+                    if (const Action* a = actions_.find("brush.morph"); a && a->run) a->run(); // ready to brush toward it
+            });
         }
         ui::HelpText("Morph Target", nullptr,
                      "Make this set's shape the Morph brush's target and pick the Morph brush: strokes pull the surface "

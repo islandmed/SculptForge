@@ -111,6 +111,7 @@ void App::registerEdgeUiActions() {
 
 void App::setEdgesMode(bool on) {
     if (on == edgesMode_) return;
+    if (on && waitsForStrokes("Edges", [this] { setEdgesMode(true); })) return;
     if (on) {
         if (subdivCurrentLevel(doc_.mesh) > 0) runCommand("subdiv_level", {{"level", 1.0}}); // edges live on the base
         if (subdivCurrentLevel(doc_.mesh) > 0) return; // (it couldn't step down; the status line says why)

@@ -95,6 +95,7 @@ void App::sendToMax() {
 }
 
 void App::receiveFromMax() {
+    if (waitsForStrokes("receive", [this] { receiveFromMax(); })) return;
     if (uiPrefs_.maxFolder.empty()) {
         status_ = "Choose the folder to exchange meshes with 3ds Max through";
         chooseMaxFolder();

@@ -99,18 +99,23 @@ void App::drawDisplaceWindow() {
     if (doc_.mesh.uvs.empty()) ImGui::TextDisabled("%s", tr("The Part needs UVs: UV Editor > Unwrap first."));
     ImGui::BeginDisabled(!ready);
     if (ImGui::Button(tr("Apply##displace_apply"), ImVec2(dp.coarse ? full * 0.5f - 4.0f * s : -1.0f, 0))) {
-        runCommand("displace_map", {{"path", dp.path}, {"strength", double(dp.strength)}, {"midlevel", double(dp.midlevel)}});
-        dp.note = status_;
-        dp.coarse = lastCommandOk_ && dp.note.find("Subdivide") != std::string::npos;
+        const Args asSet{{"path", dp.path}, {"strength", double(dp.strength)}, {"midlevel", double(dp.midlevel)}};
+        afterStrokes("displace", [this, &dp, asSet] {
+            runCommand("displace_map", asSet);
+            dp.note = status_;
+            dp.coarse = lastCommandOk_ && dp.note.find("Subdivide") != std::string::npos;
+        });
     }
     ImGui::EndDisabled();
     if (dp.coarse) {
         ImGui::SameLine();
         if (ImGui::Button(tr("Subdivide first##displace_subdivide"), ImVec2(-1, 0))) {
-            runCommand("undo"); // the displacement just applied: subdivide the flat Part, then Apply again
-            runCommand("subdivide", {{"levels", 1.0}});
-            dp.note = status_;
-            dp.coarse = false;
+            afterStrokes("subdivide", [this, &dp] {
+                runCommand("undo"); // the displacement just applied: subdivide the flat Part, then Apply again
+                runCommand("subdivide", {{"levels", 1.0}});
+                dp.note = status_;
+                dp.coarse = false;
+            });
         }
     }
     if (!dp.note.empty()) {

@@ -785,9 +785,10 @@ void App::drawPartsContents() {
         askPartConfirm({std::move(title), std::move(message), std::move(button), std::move(command)});
     };
     if (deleteIndex >= 0) {
-        if (deleteIndex != doc_.activePart) runCommand("part_select", {{"index", double(deleteIndex)}});
-        confirm("Delete Part?", "Delete \"" + doc_.activePartInfo().name + "\"? Undo brings it back.", "Delete",
-                "part_delete");
+        afterStrokes("delete Part", [this, deleteIndex] { // (the question names the Part that is the active one by then)
+            if (deleteIndex != doc_.activePart) runCommand("part_select", {{"index", double(deleteIndex)}});
+            askPartConfirm({"Delete Part?", "Delete \"" + doc_.activePartInfo().name + "\"? Undo brings it back.", "Delete", "part_delete"});
+        });
     }
     const float third = (ImGui::GetContentRegionAvail().x - 2 * style.ItemSpacing.x) / 3.0f;
     if (ImGui::Button(tr("Append"), ImVec2(third, 0))) ImGui::OpenPopup("##append");

@@ -150,6 +150,7 @@ void App::openFromArtCraft() {
 }
 
 void App::importFromArtCraft(size_t index, bool replace) {
+    if (waitsForStrokes("add model", [this, index, replace] { importFromArtCraft(index, replace); })) return;
     if (index >= artcraftListing_.files.size()) return;
     const ai::artcraft::ModelFile file = artcraftListing_.files[index];
     auto run = [this, file, replace] {
@@ -181,6 +182,7 @@ void App::importFromArtCraft(size_t index, bool replace) {
 }
 
 void App::artCraftCleanUp() {
+    if (waitsForStrokes("clean up", [this] { artCraftCleanUp(); })) return;
     UndoBatchScope batch; // (every step below is one undo step together)
     std::string done, left;
     auto did = [&](const std::string& what) { done += (done.empty() ? "" : ", ") + what; };
@@ -244,6 +246,7 @@ void App::artCraftCleanUp() {
 }
 
 void App::sendToArtCraft() {
+    if (waitsForStrokes("send", [this] { sendToArtCraft(); })) return;
     if (!settleStrokes()) return;
     ensureArtCraftPrefs();
     if (uiPrefs_.artcraftSendFolder.empty()) {

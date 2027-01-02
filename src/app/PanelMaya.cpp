@@ -394,6 +394,7 @@ void App::setMayaFolder(const std::string& folder) {
 }
 
 void App::sendToMaya() {
+    if (waitsForStrokes("send", [this] { sendToMaya(); })) return;
     if (uiPrefs_.mayaFolder.empty()) {
         status_ = "Choose the folder to exchange meshes with Maya through";
         chooseMayaFolder();
@@ -408,6 +409,7 @@ void App::sendToMaya() {
 }
 
 void App::receiveFromMaya() {
+    if (waitsForStrokes("receive", [this] { receiveFromMaya(); })) return;
     if (uiPrefs_.mayaFolder.empty()) {
         status_ = "Choose the folder to exchange meshes with Maya through";
         chooseMayaFolder();

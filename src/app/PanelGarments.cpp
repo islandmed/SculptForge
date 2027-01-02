@@ -188,6 +188,7 @@ struct GarmentUi {
     }
 
     bool run(const char* name, Args a = {}) {
+        const App::DrawingPanels atOnce(app, false); // (the Pattern window goes on with the new pattern on the next line)
         app.runCommand(name, a);
         ++s.edits;
         refresh();

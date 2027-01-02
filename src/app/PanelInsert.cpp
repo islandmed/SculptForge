@@ -141,6 +141,7 @@ bool App::dropPartOnModel(float x, float y, Args what) {
     RayHit hit;
     const int part = pickPartExact(x, y, &hit);
     if (part < 0) return false;
+    const DrawingPanels atOnce(*this, false); // (where it was let go is read from the model as it stands)
     insertFrom_ = doc_.activePartInfo().id;
     if (part != doc_.activePart) runCommand("part_select", {{"index", double(part)}});
     what["x"] = double(hit.position.x);

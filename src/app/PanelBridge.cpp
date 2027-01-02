@@ -38,6 +38,7 @@ void SDLCALL App::onBridgeFileChosen(void* userdata, const char* const* files, i
 }
 
 void App::runBridgeCommand(const std::string& name, const Args& args) {
+    if (waitsForStrokes("exchange", [this, name, args] { runBridgeCommand(name, args); })) return;
     Args a = args;
     if (bridgeFolder_[0] && (name == "bridge_send" || name == "bridge_receive")) a["folder"] = std::string(bridgeFolder_);
     runCommand(name, a);

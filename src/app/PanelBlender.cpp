@@ -63,6 +63,7 @@ void menuAction(App& app, const char* id) {
 } // namespace
 
 void App::receiveFromBlender() {
+    if (waitsForStrokes("receive", [this] { receiveFromBlender(); })) return;
     const std::string root = blenderExchangeRoot();
     if (!root.empty()) { // a manual receive counts as seen, so polling doesn't load it again
         blenderSeenRevision_ = bridgeRevision(blenderInbox(root));

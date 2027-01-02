@@ -61,6 +61,7 @@ void App::runMeshCheck() {
 }
 
 void App::runMeshFix(const std::string& issue) {
+    if (waitsForStrokes("mesh fix", [this, issue] { runMeshFix(issue); })) return;
     runCommand("mesh_fix", {{"issue", issue}});
     const std::string said = status_;
     runMeshCheck();

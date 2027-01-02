@@ -437,6 +437,7 @@ void App::drawPanelWindow(PanelWindow& p) {
     }
     ImGui::NewFrame();
     panelHost_ = &p;
+    const DrawingPanels clicks(*this, true);
     const float s = uiScale_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float headH = std::round(kHeaderH * s);

@@ -66,9 +66,11 @@ void App::drawMemoryConfirm() {
     if (go) {
         std::function<void()> proceed = std::move(memoryConfirm_.proceed);
         memoryConfirm_ = {};
-        memoryConfirmed_ = true;
-        if (proceed) proceed();
-        memoryConfirmed_ = false; // (in case it didn't get as far as the check)
+        afterStrokes("your answer", [this, proceed] { // (it holds for this one run: together, or it is asked again)
+            memoryConfirmed_ = true;
+            if (proceed) proceed();
+            memoryConfirmed_ = false; // (in case it didn't get as far as the check)
+        });
     } else if (!open) {
         status_ = memoryConfirm_.what + " cancelled: not enough free memory";
         memoryConfirm_ = {};

@@ -73,6 +73,7 @@ std::string xyz(glm::vec3 v) {
 } // namespace
 
 void App::appendModelFile(const std::string& path, Args args) {
+    if (waitsForStrokes("add model", [this, path, args] { appendModelFile(path, args); })) return;
     args["path"] = path;
     std::vector<uint32_t> before;
     std::vector<int> shown;
@@ -193,6 +194,7 @@ void App::showImportHidden() {
 // The new Part(s) as large as what was there: in the start sphere's place, or beside real work (on +X, as Append's
 // primitives land) with everything shown again. One undo step.
 void App::scaleImportToFit() {
+    if (waitsForStrokes("resize the model", [this] { scaleImportToFit(); })) return; // (one undo step, together)
     const ImportFit fit = importFit_;
     const float factor = fit.oldSide / fit.newSide;
     std::vector<int> added;

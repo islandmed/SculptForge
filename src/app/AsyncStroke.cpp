@@ -399,7 +399,9 @@ void App::runDrainQueue() {
             break;
         }
         if (name == kHeldPress) replayHeldPointer();
-        else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
+        else if (name == kHeldClick) {
+            if (auto click = heldClicks_.extract(argString(args, "id"))) click.mapped()();
+        } else if (name == kHeldSave) saveProjectTo(argString(args, "path")); // (waits once more when the press before it began a stroke)
         else {
             Args now = args;
             const bool orInvert = now.erase(kOrInvert) > 0, masks = (name == "mask_rect" || name == "mask_lasso") && somethingMasked();
@@ -640,9 +642,45 @@ void App::replayHeldPointer() {
     pointerEventNs_ = 0;
 }
 
+bool App::panelClickWaits() const {
+    return panelClicks_ > 0 && !runningQueue_ && !settling_ && macros_.runDepth == 0 && commandSource_.empty() && (strokeDraining() || !drainQueue_.empty());
+}
+
+bool App::waitsForStrokes(const char* what, std::function<void()> again) {
+    if (!panelClickWaits()) return false;
+    if (drainQueue_.empty()) heldClicks_.clear(); // (Esc dropped them)
+    if (samePanelDrag() && !drainQueue_.empty() && drainQueue_.back().first == kHeldClick && argString(drainQueue_.back().second, "what") == what) {
+        heldClicks_[argString(drainQueue_.back().second, "id")] = std::move(again);
+        lastCommandOk_ = true;
+        return true;
+    }
+    const std::string id = std::to_string(++heldClickId_);
+    heldClicks_[id] = std::move(again);
+    drainQueue_.emplace_back(kHeldClick, Args{{"id", id}, {"what", std::string(what)}});
+    sayPanelClickWaits();
+    lastCommandOk_ = true;
+    return true;
+}
+
+// The same slider as the last time something from a panel had to wait, still held (not pressed again).
+bool App::samePanelDrag() {
+    const unsigned int held = ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseClicked(ImGuiMouseButton_Left) ? ImGui::GetActiveID() : 0;
+    return std::exchange(panelDragId_, held) == held && held != 0;
+}
+
+void App::afterStrokes(const char* what, std::function<void()> run) {
+    if (!waitsForStrokes(what, run)) run();
+}
+
+// The status line cuts a long list short: over the 3D view too, where the hand is.
+void App::sayPanelClickWaits() {
+    status_ = drainStatus();
+    toastInViewport(status_, 2.5);
+}
+
 std::string App::drainStatus() const {
     std::string s = "Finishing stroke: ";
-    for (size_t i = 0; i < drainQueue_.size(); ++i) s += (i ? ", " : "") + (drainQueue_[i].first == kHeldPress ? std::string("next stroke") : drainQueue_[i].first == kHeldSave ? std::string("save") : drainQueue_[i].first);
+    for (size_t i = 0; i < drainQueue_.size(); ++i) s += (i ? ", " : "") + (drainQueue_[i].first == kHeldPress ? std::string("next stroke") : drainQueue_[i].first == kHeldSave ? std::string("save") : drainQueue_[i].first == kHeldClick ? argString(drainQueue_[i].second, "what") : drainQueue_[i].first);
     return s + " queued (Esc cancels)";
 }
 

@@ -322,6 +322,7 @@ void Console::runStatements(App& app, std::vector<ScriptStatement> statements, s
                                        "' (Tab completes, help lists them)");
             return;
         }
+        const App::DrawingPanels atOnce(app, false); // (a script: what comes next reads what this did)
         app.runCommand(st.command, st.args); // echoes itself
         if (!app.lastCommandOk_) {            // later statements usually depend on this one
             if (file) print(Kind::Error, "Line " + std::to_string(st.line) + " failed - stopped");

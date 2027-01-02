@@ -239,6 +239,7 @@ void App::sayCounts(std::string& message, const char* english, const std::string
 }
 
 void App::runBrushSetCommand(const std::string& command, const std::string& name) {
+    if (waitsForStrokes("brush set", [this, command, name] { runBrushSetCommand(command, name); })) return;
     brushSets_.shown.clear();
     runCommand(command, {{"name", name}});
     if (!brushSets_.shown.empty()) status_ = brushSets_.shown; // in the interface language

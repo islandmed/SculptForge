@@ -4516,6 +4516,14 @@ void App::runCommand(const std::string& name, const Args& args) {
         lastCommandOk_ = true;
         return;
     }
+    if (panelClickWaits()) { // a button or slider in a panel
+        const bool sliding = samePanelDrag();
+        if (sliding && !drainQueue_.empty() && drainQueue_.back().first == name && drainQueue_.back().second != args) drainQueue_.back().second = args;
+        else drainQueue_.emplace_back(name, args);
+        sayPanelClickWaits();
+        lastCommandOk_ = true;
+        return;
+    }
     // Polygon mode: the selection has its own steps of undo (PolySelHistory), and Ctrl+Z takes whichever is newest.
     if ((name == "undo" || name == "redo") && polySelUndo(name == "redo")) return;
     if ((name == "poly_select" || name == "poly_mode") && polyMode_ && polySelDepth_ == 0 && macros_.runDepth == 0 &&
@@ -5216,6 +5224,7 @@ void App::updateTitle() {
 
 void App::drawUi() {
     SF_SPAN("draw UI");
+    const DrawingPanels clicks(*this, true);
     ui::SetTouchLayout(touchLayout());
     ui::HoldClosingTap(); // (touch: the tap that closes a menu does only that)
     // A press in the window a context menu or combo list came from, which ImGui left open: closed once the frame is drawn (#210).

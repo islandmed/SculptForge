@@ -195,6 +195,7 @@ void App::copyBrushCode(int index) {
 }
 
 void App::pasteBrush() {
+    if (waitsForStrokes("paste brush", [this] { pasteBrush(); })) return;
     char* clip = SDL_GetClipboardText();
     const std::string text = clip ? clip : "";
     SDL_free(clip);
@@ -212,6 +213,7 @@ void App::pasteBrush() {
 }
 
 void App::installBrushFile(const std::string& path) {
+    if (waitsForStrokes("load brush", [this, path] { installBrushFile(path); })) return;
     runCommand("brush_install", {{"path", path}});
     if (!lastCommandOk_ || !activeRecipe()) return; // status says why
     paintMode_ = false;

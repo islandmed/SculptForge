@@ -426,6 +426,7 @@ void App::drawSculptableSection() {
 }
 
 void App::runSculptableGuides(Args args) {
+    if (waitsForStrokes("face guides", [this, args] { runSculptableGuides(args); })) return;
     runCommand("face_guides", args);
     const std::string& m = status_;
     const size_t at = m.find("landmarks {");

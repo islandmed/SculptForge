@@ -5375,13 +5375,15 @@ void App::drawDynamicOffer() {
                 ImGui::CloseCurrentPopup();
                 levelsCancelled_ = nullptr;
                 std::function<void()> proceed = std::exchange(levelsProceed_, nullptr);
-                if (freeze) {
-                    runCommand("subdiv_freeze_detail");
-                    if (!lastCommandOk_) return;
-                }
-                levelsConfirmed_ = true;
-                if (proceed) proceed();
-                levelsConfirmed_ = false;
+                afterStrokes("your answer", [this, freeze, proceed] { // (it holds for this one run: together, or it is asked again)
+                    if (freeze) {
+                        runCommand("subdiv_freeze_detail");
+                        if (!lastCommandOk_) return;
+                    }
+                    levelsConfirmed_ = true;
+                    if (proceed) proceed();
+                    levelsConfirmed_ = false;
+                });
             };
             if (ImGui::Button(tr("Freeze Levels and Proceed"))) go(true);
             ImGui::SameLine();

@@ -91,7 +91,7 @@ void App::pollReferenceFiles() {
     } else {
         for (const std::string& f : files) runCommand("reference_add", {{"path", f}});
     }
-    refUi_.selected = int(doc_.references.size()) - 1;
+    afterStrokes("reference", [this] { refUi_.selected = int(doc_.references.size()) - 1; });
 }
 
 bool App::takeReferenceDrop(const std::string& path) {
@@ -461,9 +461,11 @@ void App::drawReferencesSection() {
         ImGui::PopID();
     }
     if (remove >= 0) {
-        runCommand("reference_remove", {{"index", double(remove)}});
-        if (refUi_.selected >= int(doc_.references.size())) refUi_.selected = int(doc_.references.size()) - 1;
-        if (doc_.references.empty()) refUi_.adjust = false;
+        afterStrokes("remove", [this, remove] {
+            runCommand("reference_remove", {{"index", double(remove)}});
+            if (refUi_.selected >= int(doc_.references.size())) refUi_.selected = int(doc_.references.size()) - 1;
+            if (doc_.references.empty()) refUi_.adjust = false;
+        });
         return;
     }
     const int i = refUi_.selected;
